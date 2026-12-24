@@ -185,10 +185,10 @@ def run() -> int:
     if args.reset_all:
         reset_all_locations(history)
         return 0
-    if args.reset:
+    if args.reset is not None:
         reset_venue(history, resolve_venue(args.reset))
         return 0
-    if args.venue:
+    if args.venue is not None:
         venue = resolve_venue(args.venue)
         _ = suggest_outfit(history, venue)
         return 0
