@@ -1,15 +1,24 @@
 [project]
-name = "mu-outfit-rotation"
+name = "outfit-rotation"
 version = "0.1.0"
-requires-python = ">=3.14"
+description = "A script to automate choosing outfits not worn for different venues."
+readme = "README.md"
+authors = [
+    { name = "dh85", email = "39618866+dh85@users.noreply.github.com" }
+]
+requires-python = ">=3.15"
 dependencies = []
 
+[project.scripts]
+outfit-rotation = "outfit_rotation:main"
+
+[build-system]
+requires = ["uv_build>=0.14.0,<0.15.0"]
+build-backend = "uv_build"
+
 [tool.ruff]
-target-version = "py314"
+target-version = "py315"
 line-length = 120
-extend-exclude = [
-    ".devcontainer",
-]
 
 [tool.ruff.lint]
 select = [
@@ -33,20 +42,11 @@ docstring-code-format = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = ["-q"]
-pythonpath = ["."]
-
-[tool.basedpyright]
-pythonVersion = "3.14"
-typeCheckingMode = "strict"
-exclude = [
-    ".devcontainer",
-    ".venv",
-]
 
 [dependency-groups]
 dev = [
-    "basedpyright>=1.39.10",
     "pytest>=9.1.1",
-    "pytest-cov>=7.1.0",
-    "ruff>=0.16.5",
+    "pytest-cov==7.1.0",
+    "ruff==0.17.8",
+    "ty==1.5.0",
 ]

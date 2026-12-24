@@ -2,7 +2,7 @@
 
 ### Issue tracker
 
-Issues and specs live in GitHub Issues for `dh85/mu-outfit-selector`, via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+Issues and specs live in GitHub Issues for `dh85/outfit-rotation`, via the `gh` CLI. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
