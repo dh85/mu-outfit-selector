@@ -1,5 +1,7 @@
 """Moving around the menus."""
 
+import io
+
 import pytest
 from support import App, outfits_for, progress
 
@@ -131,4 +133,33 @@ def test_declining_to_reset_every_venue(worn_app: App, confirmation: str) -> Non
 
     worn_app.run(typed=["a", confirmation, "q"])
 
+    assert worn_app.saved == before
+
+
+class CtrlC(io.StringIO):
+    """A keyboard that types some answers, then Ctrl-C. Running out of answers is Ctrl-D."""
+
+    def readline(self, size: int = -1, /) -> str:
+        if line := super().readline(size):
+            return line
+        raise KeyboardInterrupt
+
+
+@pytest.mark.parametrize(("keyboard", "exit_status"), [(io.StringIO, 0), (CtrlC, 130)], ids=["Ctrl-D", "Ctrl-C"])
+@pytest.mark.parametrize(
+    ("options", "answers"),
+    [([], ""), (["--venue", "Beach"], ""), ([], "Beach\n"), ([], "r\n"), ([], "r\nBeach\n"), ([], "a\n")],
+    ids=["menu", "suggestion", "suggestion from menu", "reset menu", "confirm reset", "confirm reset all"],
+)
+def test_leaving_from_the_keyboard_changes_nothing(
+    worn_app: App, options: list[str], answers: str, keyboard: type[io.StringIO], exit_status: int
+) -> None:
+    before = worn_app.saved
+
+    result = worn_app.run(*options, keyboard=keyboard(answers))
+
+    assert result.exit_status == exit_status
+    assert result.errors == ""
+    # The shell's next prompt starts on its own line.
+    assert result.output.endswith(": \n")
     assert worn_app.saved == before
