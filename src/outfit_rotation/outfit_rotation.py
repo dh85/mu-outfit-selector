@@ -718,11 +718,11 @@ def reset_all_locations(state: RotationState, path: Path) -> None:
 
 def parse_args() -> CliArgs:
     parser = argparse.ArgumentParser(description=__doc__)
-    _ = parser.add_argument("--venue", help="Select a venue without showing the menu")
-    _ = parser.add_argument("--status", action="store_true", help="Show all cycle progress")
-    resets = parser.add_mutually_exclusive_group()
-    _ = resets.add_argument("--reset", metavar="VENUE", help="Clear worn history for one venue")
-    _ = resets.add_argument("--reset-all", action="store_true", help="Start all locations fresh")
+    actions = parser.add_mutually_exclusive_group()
+    _ = actions.add_argument("--venue", help="Select a venue without showing the menu")
+    _ = actions.add_argument("--status", action="store_true", help="Show all cycle progress")
+    _ = actions.add_argument("--reset", metavar="VENUE", help="Clear worn history for one venue")
+    _ = actions.add_argument("--reset-all", action="store_true", help="Start all locations fresh")
     _ = parser.add_argument(
         "--state-file",
         type=Path,

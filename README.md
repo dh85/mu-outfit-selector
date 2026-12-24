@@ -53,7 +53,7 @@ You can skip the menu with these options:
 | `outfit-rotation --reset-all` | Clear all worn history |
 | `outfit-rotation --state-file PATH` | Use a different history file |
 
-Put quotes around venue names that contain spaces. The two reset options act straight away, without asking you to confirm.
+Use only one of `--venue`, `--status`, `--reset` and `--reset-all` at a time. Put quotes around venue names that contain spaces. The two reset options act straight away, without asking you to confirm.
 
 ## How the rotation works
 
