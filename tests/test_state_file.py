@@ -202,6 +202,22 @@ def test_unreadable_file_is_backed_up_and_replaced(app: App, document: str) -> N
     assert app.venues.keys() == {"Beach"}
 
 
+@pytest.mark.parametrize(
+    "content",
+    [b"\xff\xfe{", '{"venues": {}}'.encode("utf-16"), b'{"venues": {"Pub": {"last_worn": "Caf\xe9 Noir"}}}'],
+    ids=["not text", "UTF-16", "Latin-1"],
+)
+def test_file_with_invalid_text_encoding_is_backed_up_and_replaced(app: App, content: bytes) -> None:
+    app.state_file.write_bytes(content)
+
+    result = app.run("--venue", "Beach", typed=["y"])
+
+    assert result.exit_status == 0
+    assert str(backup_of(app)) in result.errors
+    assert backup_of(app).read_bytes() == content
+    assert app.venues.keys() == {"Beach"}
+
+
 @pytest.mark.usefixtures("tokyo")
 def test_backups_are_named_in_utc(app: App) -> None:
     app.write("{bad")
@@ -209,6 +225,17 @@ def test_backups_are_named_in_utc(app: App) -> None:
     app.run("--status")
 
     assert backup_of(app).exists()
+
+
+def test_file_with_a_number_too_long_to_read_is_backed_up_and_replaced(app: App) -> None:
+    document = f'{{"schema_version": {"1" * 5000}}}'
+    app.write(document)
+
+    result = app.run("--reset-all")
+
+    assert result.exit_status == 0
+    assert backup_of(app).read_text(encoding="utf-8") == document
+    assert app.venues == {}
 
 
 def test_file_that_cannot_be_read_or_backed_up_still_starts_the_app(app: App) -> None:
