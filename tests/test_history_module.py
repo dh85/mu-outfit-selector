@@ -6,8 +6,9 @@ from pathlib import Path
 import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
+from support import permissions
 
-from outfit_rotation.history import NewerVersionError, WornHistory
+from outfit_rotation.history import CannotReadError, CannotSaveError, HistoryError, NewerVersionError, WornHistory
 from outfit_rotation.rotation import VenueProgress
 
 PUB = VenueProgress(cycle=3, worn=("Café Noir",), remaining=("Tweed", "Corduroy"), last_worn="Café Noir")
@@ -35,6 +36,17 @@ def test_recorded_progress_is_saved_straight_away(path: Path) -> None:
         assert reader.progress("Club") == CLUB
 
 
+def test_progress_recorded_elsewhere_is_seen_and_kept(path: Path) -> None:
+    history, elsewhere = WornHistory(path), WornHistory(path)
+
+    elsewhere.record("Pub", PUB)
+    assert history.progress("Pub") == PUB
+
+    history.record("Club", CLUB)
+    assert elsewhere.progress("Pub") == PUB
+    assert elsewhere.progress("Club") == CLUB
+
+
 def test_clearing_forgets_every_venue(path: Path) -> None:
     history = WornHistory(path)
     history.record("Pub", PUB)
@@ -49,12 +61,9 @@ def test_failed_save_changes_nothing(path: Path) -> None:
     history = WornHistory(path)
     history.record("Pub", PUB)
     before = path.read_bytes()
-    path.parent.chmod(0o500)
-
-    with pytest.raises(PermissionError):
+    with permissions(path.parent, 0o500), pytest.raises(CannotSaveError):
         history.record("Pub", CLUB)
 
-    path.parent.chmod(0o700)
     assert history.progress("Pub") == PUB
     assert path.read_bytes() == before
 
@@ -95,14 +104,44 @@ def test_readable_or_missing_file_reports_no_problem(path: Path) -> None:
     assert WornHistory(path).unreadable is None
 
 
-def test_unreadable_file_that_cannot_be_backed_up_is_reported(path: Path) -> None:
-    path.mkdir(parents=True)
+def test_unreadable_file_that_cannot_be_backed_up_is_refused(path: Path) -> None:
+    path.parent.mkdir()
+    path.write_text("[]", encoding="utf-8")
+    with permissions(path.parent, 0o500), pytest.raises(CannotReadError):
+        WornHistory(path)
 
+
+@pytest.mark.parametrize(
+    ("document", "error", "reason"),
+    [
+        ("[]", CannotReadError, "state must be an object"),
+        ('{"schema_version": 2}', NewerVersionError, "schema_version is 2"),
+    ],
+)
+def test_file_that_becomes_unusable_later_is_left_alone(
+    path: Path, document: str, error: type[HistoryError], reason: str
+) -> None:
+    history = WornHistory(path)
+    history.record("Pub", PUB)
+    path.write_text(document, encoding="utf-8")
+
+    for change in (lambda: history.record("Pub", CLUB), history.clear):
+        with pytest.raises(error) as raised:
+            change()
+        assert (raised.value.path, raised.value.reason) == (path, reason)
+
+    assert path.read_text(encoding="utf-8") == document
+
+
+def test_first_save_replaces_an_unreadable_file(path: Path) -> None:
+    path.parent.mkdir()
+    path.write_text("[]", encoding="utf-8")
     history = WornHistory(path)
 
-    assert history.unreadable is not None
-    assert history.unreadable.backup is None
-    assert history.progress("Pub") == VenueProgress()
+    history.record("Pub", PUB)
+
+    assert history.unreadable is None
+    assert history.progress("Pub") == PUB
 
 
 def test_file_from_a_newer_version_is_refused_and_left_alone(path: Path) -> None:

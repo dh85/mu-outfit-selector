@@ -6,6 +6,7 @@ import json
 import re
 import sys
 import tempfile
+from collections.abc import Generator
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -92,6 +93,17 @@ def run_app(
     if exit_status == 0:
         assert answers.read() == "", "the app finished without reading every answer"
     return Result(exit_status, output.getvalue(), errors.getvalue())
+
+
+@contextlib.contextmanager
+def permissions(path: Path, mode: int) -> Generator[None]:
+    """Change a file or folder's permissions, then put them back so it can be checked and deleted."""
+    before = path.stat().st_mode
+    path.chmod(mode)
+    try:
+        yield
+    finally:
+        path.chmod(before)
 
 
 def outfits_for(venue: str) -> list[str]:

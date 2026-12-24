@@ -12,6 +12,8 @@ from typing import cast
 from outfit_rotation.rotation import VenueProgress
 
 SCHEMA_VERSION = 1
+# ValueError covers text that isn't valid UTF-8, isn't JSON, or holds a number too long to read.
+DECODING_ERRORS = (ValueError, TypeError)
 
 
 def default_state_path() -> Path:
@@ -26,8 +28,24 @@ def default_state_path() -> Path:
     return base / "outfit-rotation" / "state.json"
 
 
-class NewerVersionError(Exception):
-    """The state file was saved by a newer version of the app. It is left as it was."""
+class HistoryError(Exception):
+    """The app can't go on using this state file. It is left as it was."""
+
+    def __init__(self, path: Path, reason: str) -> None:
+        self.path = path
+        self.reason = reason
+
+
+class CannotReadError(HistoryError):
+    """The state file can't be opened, or it is unreadable and couldn't be backed up."""
+
+
+class CannotSaveError(HistoryError):
+    """The change couldn't be saved."""
+
+
+class NewerVersionError(HistoryError):
+    """The state file was saved by a newer version of the app."""
 
 
 @dataclass(frozen=True)
@@ -35,45 +53,65 @@ class Unreadable:
     """Why the state file couldn't be read, and where it was copied before starting afresh."""
 
     reason: str
-    backup: Path | None
+    backup: Path
 
 
 class WornHistory:
-    """Every venue's saved progress. Each change is saved to the state file straight away."""
+    """Every venue's saved progress. Each change is saved to the state file straight away.
+
+    The file is read each time, because the app may be open in another window.
+    Any use can raise a HistoryError, which leaves the file as it was.
+    """
 
     def __init__(self, path: Path) -> None:
         self._path = path
-        self._venues: dict[str, VenueProgress] = {}
         self.unreadable: Unreadable | None = None
-        if not path.exists():
-            return
         try:
-            self._venues = _read(path)
-        # ValueError covers text that isn't valid UTF-8, isn't JSON, or holds a number too long to read.
-        except (OSError, ValueError, TypeError) as error:
-            self.unreadable = Unreadable(str(error), _back_up(path))
+            _ = _read(path)
+        except DECODING_ERRORS as error:
+            self.unreadable = Unreadable(str(error), _back_up(path, error))
 
     def progress(self, venue: str) -> VenueProgress:
-        return self._venues.get(venue, VenueProgress())
+        return self._venues().get(venue, VenueProgress())
 
     def record(self, venue: str, progress: VenueProgress) -> None:
-        self._save({**self._venues, venue: progress})
+        self._save({**self._venues(), venue: progress})
 
     def clear(self) -> None:
         """Forget every venue's progress."""
+        # Read first, so that a file this version can't use is never replaced.
+        _ = self._venues()
         self._save({})
 
+    def _venues(self) -> dict[str, VenueProgress]:
+        # An unreadable file stays in place until the first save replaces it.
+        if self.unreadable:
+            return {}
+        try:
+            return _read(self._path)
+        except DECODING_ERRORS as error:
+            raise CannotReadError(self._path, str(error)) from error
+
     def _save(self, venues: dict[str, VenueProgress]) -> None:
-        _write(self._path, venues)
-        self._venues = venues
+        try:
+            _write(self._path, venues)
+        except OSError as error:
+            raise CannotSaveError(self._path, f"{error.strerror}") from error
+        self.unreadable = None
 
 
 def _read(path: Path) -> dict[str, VenueProgress]:
-    parsed = cast(object, json.loads(path.read_text(encoding="utf-8")))
+    try:
+        content = path.read_bytes()
+    except FileNotFoundError, NotADirectoryError:
+        return {}
+    except OSError as error:
+        raise CannotReadError(path, f"{error.strerror}") from error
+    parsed = cast(object, json.loads(content.decode()))
     data = _object_dict(parsed, "state")
     # Checked first, because a newer format may not decode and would be mistaken for a corrupt file.
-    if _decode_schema_version(data) > SCHEMA_VERSION:
-        raise NewerVersionError
+    if (version := _decode_schema_version(data)) > SCHEMA_VERSION:
+        raise NewerVersionError(path, f"schema_version is {version}")
     venues = _object_dict(data.get("venues", {}), "venues")
     decoded = {venue: _decode_progress(progress, venue) for venue, progress in venues.items()}
     # Carry the old Christmas rotation into the renamed venue.
@@ -83,13 +121,13 @@ def _read(path: Path) -> dict[str, VenueProgress]:
     return decoded
 
 
-def _back_up(path: Path) -> Path | None:
+def _back_up(path: Path, problem: Exception) -> Path:
     timestamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
     backup = path.with_name(f"{path.stem}.corrupt-{timestamp}{path.suffix}")
     try:
         _ = shutil.copy2(path, backup)
-    except OSError:
-        return None
+    except OSError as error:
+        raise CannotReadError(path, f"{problem}, and a backup couldn't be saved: {error.strerror}") from error
     return backup
 
 

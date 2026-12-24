@@ -1,5 +1,6 @@
 """Reading, repairing and writing the state file."""
 
+import io
 import json
 import os
 import resource
@@ -8,7 +9,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from support import DECEMBER, App, outfits_for, progress
+from support import DECEMBER, App, outfits_for, permissions, progress
 
 
 def backup_of(app: App) -> Path:
@@ -238,21 +239,48 @@ def test_file_with_a_number_too_long_to_read_is_backed_up_and_replaced(app: App)
     assert app.venues == {}
 
 
-def test_file_that_cannot_be_read_or_backed_up_still_starts_the_app(app: App) -> None:
-    app.state_file.mkdir()
-
-    result = app.run("--status")
-
-    assert result.exit_status == 0
-    assert result.errors
-    assert {venue.worn for venue in result.progress.values()} == {0}
-
-
-@pytest.mark.parametrize(
+EVERY_ACTION = pytest.mark.parametrize(
     "options",
     [[], ["--status"], ["--venue", "Beach"], ["--reset", "Beach"], ["--reset-all"]],
     ids=" ".join,
 )
+
+
+def test_failing_to_save_is_explained(app: App) -> None:
+    app.save(Rock=progress(worn=[], remaining=[]))
+    before = app.state_file.read_bytes()
+    with permissions(app.state_file.parent, 0o500):
+        result = app.run("--venue", "Beach", typed=["y"])
+
+    assert result.exit_status == 1
+    assert "Marked" not in result.output
+    assert app.state_file.read_bytes() == before
+
+
+@EVERY_ACTION
+def test_file_that_cannot_be_opened_is_refused_and_left_alone(app: App, options: list[str]) -> None:
+    app.save(Rock=progress(cycle=9, worn=[], remaining=[]))
+    before = app.state_file.read_bytes()
+    with permissions(app.state_file, 0o000):
+        result = app.run(*options, typed=[])
+
+    assert result.exit_status == 1
+    assert result.output == ""
+    assert app.state_file.read_bytes() == before
+
+
+@EVERY_ACTION
+def test_unreadable_file_that_cannot_be_backed_up_is_refused_and_left_alone(app: App, options: list[str]) -> None:
+    app.write("{bad")
+    with permissions(app.state_file.parent, 0o500):
+        result = app.run(*options, typed=[])
+
+    assert result.exit_status == 1
+    assert result.output == ""
+    assert app.state_file.read_text(encoding="utf-8") == "{bad"
+
+
+@EVERY_ACTION
 def test_file_from_a_newer_version_is_refused_and_left_alone(app: App, options: list[str]) -> None:
     newer = '{"schema_version": 2, "venues": {}, "wishlist": []}'
     app.write(newer)
@@ -274,3 +302,31 @@ def test_file_from_a_newer_version_is_not_mistaken_for_an_unreadable_one(app: Ap
     assert result.exit_status == 1
     assert app.state_file.read_text(encoding="utf-8") == newer
     assert not backup_of(app).exists()
+
+
+class OtherWindow(io.StringIO):
+    """A keyboard whose user wears two outfits in another window just before typing the last answer.
+
+    Two, so that at least one differs from the outfit suggested in this window.
+    """
+
+    def __init__(self, app: App, venue: str, answers: list[str]) -> None:
+        super().__init__("".join(f"{answer}\n" for answer in answers))
+        self.app, self.venue, self.unanswered = app, venue, len(answers)
+        self.worn: list[str] = []
+
+    def readline(self, size: int = -1, /) -> str:
+        self.unanswered -= 1
+        if self.unanswered == 0:
+            self.worn = [self.app.run("--venue", self.venue, typed=["y"]).suggestions[0] for _ in range(2)]
+        return super().readline(size)
+
+
+@pytest.mark.parametrize("venue", ["Rock", "Beach"], ids=["another venue", "the same venue"])
+def test_outfits_worn_in_another_window_are_kept(app: App, venue: str) -> None:
+    other_window = OtherWindow(app, venue, ["Beach", "y"])
+
+    [suggested] = app.run(keyboard=other_window).suggestions
+
+    assert set(other_window.worn) <= set(app.venues[venue]["worn"])
+    assert suggested in app.venues["Beach"]["worn"]

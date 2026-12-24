@@ -37,11 +37,14 @@ class Draw:
     def status(self) -> Status:
         return self._rotation.status
 
-    def wear(self, outfit: str) -> Rotation:
-        """Return the rotation with this outfit worn, starting the new cycle if this draw comes from one."""
+    def wear(self, outfit: str, *, latest: Rotation | None = None) -> Rotation:
+        """Return the rotation with this outfit worn, starting the new cycle if this draw comes from one.
+
+        Pass the latest rotation if it may have changed since this draw, to keep what has been worn since.
+        """
         if outfit not in self.outfits:
             raise ValueError(f"{outfit!r} is not in this draw")
-        return self._rotation._with_worn(outfit)
+        return (latest or self._rotation)._with_worn(outfit, self.status.cycle)
 
 
 class Rotation:
@@ -67,21 +70,29 @@ class Rotation:
 
     def draw(self) -> Draw:
         """Suggest from this cycle or, once it is finished, from the next."""
-        finished = self.status.remaining == 0
-        source = self._with_saved(VenueProgress(cycle=self.saved.cycle + 1)) if finished else self
+        source = self._ready_to_wear()
         outfits = [name for name in source.saved.remaining if name in self._in_season]
         random.SystemRandom().shuffle(outfits)
         # Avoid wearing the same outfit twice in a row when a new cycle starts.
         outfits.sort(key=lambda name: name == self.saved.last_worn)
-        return Draw(tuple(outfits), finished, source)
+        return Draw(tuple(outfits), source is not self, source)
 
     def reset(self) -> Rotation:
         """Return the rotation with nothing worn, still in the same cycle."""
         return self._with_saved(VenueProgress(cycle=self.saved.cycle))
 
-    def _with_worn(self, outfit: str) -> Rotation:
+    def _ready_to_wear(self) -> Rotation:
+        """Return this rotation or, if its cycle is finished, one at the start of the next cycle."""
+        if self.status.remaining:
+            return self
+        return self._with_saved(VenueProgress(cycle=self.saved.cycle + 1))
+
+    def _with_worn(self, outfit: str, cycle: int) -> Rotation:
+        if cycle == self.saved.cycle and outfit in self.saved.worn:
+            return self
+        current = self._ready_to_wear().saved
         # Creating a rotation removes worn outfits from the remaining ones.
-        return self._with_saved(replace(self.saved, worn=(*self.saved.worn, outfit), last_worn=outfit))
+        return self._with_saved(replace(current, worn=(*current.worn, outfit), last_worn=outfit))
 
     def _with_saved(self, saved: VenueProgress) -> Rotation:
         return Rotation(saved, outfits=self._outfits, in_season=self._in_season)

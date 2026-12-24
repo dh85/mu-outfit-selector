@@ -14,7 +14,7 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from outfit_rotation.history import NewerVersionError, WornHistory, default_state_path
+from outfit_rotation.history import CannotReadError, CannotSaveError, NewerVersionError, WornHistory, default_state_path
 from outfit_rotation.rotation import Rotation
 
 VENUE_POOLS: dict[str, set[str]] = {
@@ -448,19 +448,10 @@ def eligible_pool(venue: str) -> set[str]:
 
 
 def open_history(path: Path) -> WornHistory:
-    """Read the state file, telling the user about any problem with it."""
-    try:
-        history = WornHistory(path)
-    except NewerVersionError:
-        raise SystemExit(
-            f"This history file was saved by a newer version of the app: {path}\n"
-            + "It hasn't been changed. Update the app to use it."
-        ) from None
+    """Read the state file, telling the user if it had to be replaced."""
+    history = WornHistory(path)
     if problem := history.unreadable:
-        if problem.backup:
-            print(f"Warning: unreadable state was backed up to {problem.backup}", file=sys.stderr)
-        else:
-            print("Warning: state is unreadable and could not be backed up.", file=sys.stderr)
+        print(f"Warning: unreadable state was backed up to {problem.backup}", file=sys.stderr)
         print(f"Starting with fresh state: {problem.reason}", file=sys.stderr)
     return history
 
@@ -538,7 +529,7 @@ def suggest_outfit(history: WornHistory, venue: str) -> bool:
         while True:
             answer = input("[Y] Mark worn / [S] Skip / [B] Back: ").strip().lower()
             if answer in {"", "y", "yes"}:
-                rotation = draw.wear(outfit)
+                rotation = draw.wear(outfit, latest=rotation_for(history, venue))
                 history.record(venue, rotation.saved)
                 print(f"Marked {outfit} as worn.")
                 if rotation.status.remaining:
@@ -594,6 +585,19 @@ def main() -> int:
     except KeyboardInterrupt:  # Ctrl-C
         print()
         return 130
+    except NewerVersionError as error:
+        raise SystemExit(
+            f"This history file was saved by a newer version of the app: {error.path}\n"
+            + "It hasn't been changed. Update the app to use it."
+        ) from None
+    except CannotReadError as error:
+        raise SystemExit(
+            f"This history file can't be read: {error.path}\n{error.reason}\nIt hasn't been changed."
+        ) from None
+    except CannotSaveError as error:
+        raise SystemExit(
+            f"Couldn't save to this history file: {error.path}\n{error.reason}\nNothing was changed."
+        ) from None
 
 
 def run() -> int:

@@ -76,7 +76,9 @@ Use only one of `--venue`, `--status`, `--reset` and `--reset-all` at a time. Pu
 
 On Linux and macOS, `XDG_STATE_HOME` replaces `~/.local/state` if you've set it. To use a different file, set `OUTFIT_STATE_FILE` or pass `--state-file`.
 
-If the file can't be read, the app saves a copy beside it and starts with an empty history. If a newer version of the app saved the file, the app stops and leaves it unchanged.
+If the file is damaged, the app saves a copy beside it and starts with an empty history. The app stops and leaves the file unchanged if it can't open the file, can't save that copy, or finds that a newer version of the app saved the file.
+
+You can use the app in more than one window. Outfits you mark worn in one are kept when you mark one worn in another.
 
 ## Changing the outfits
 
