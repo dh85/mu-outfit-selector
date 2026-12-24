@@ -52,9 +52,3 @@ changes = [
     ['additions = sorted(pool - known, key=str.casefold)', 'additions = sorted(pool - known, key=None)'],
     ['additions = sorted(pool - known, key=str.casefold)', 'additions = sorted(pool - known, )'],
 ]
-
-[[harmless]]
-reason = "Only matters for a file from a newer version. Remove this when fixing #8."
-changes = [
-    ['return RotationState(schema_version=schema_value, venues=venues)', 'return RotationState(venues=venues)'],
-]

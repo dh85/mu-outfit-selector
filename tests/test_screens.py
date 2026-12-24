@@ -177,6 +177,18 @@ def test_unreadable_state_file_that_cannot_be_backed_up(app: App) -> None:
     assert second.startswith("Starting with fresh state: ")
 
 
+def test_state_file_from_a_newer_version(app: App) -> None:
+    app.write('{"schema_version": 2}')
+
+    result = app.run("--status")
+
+    assert result.output == ""
+    assert result.errors == (
+        f"This history file was saved by a newer version of the app: {app.state_file}\n"
+        "It hasn't been changed. Update the app to use it.\n"
+    )
+
+
 def test_help(app: App, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("COLUMNS", "200")
 

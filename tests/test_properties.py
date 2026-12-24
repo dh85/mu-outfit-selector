@@ -6,7 +6,7 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 
-from hypothesis import given, settings
+from hypothesis import example, given, settings
 from hypothesis import strategies as st
 from support import App, outfits_for, progress
 
@@ -98,17 +98,28 @@ JSON = st.recursive(
 )
 
 
+def is_from_a_newer_version(document: object) -> bool:
+    # type() rather than isinstance(), because true and false aren't version numbers.
+    return isinstance(document, dict) and type(version := document.get("schema_version")) is int and version > 1
+
+
 @given(JSON)
+@example({"schema_version": 2})
 @settings(deadline=None)
-def test_any_json_file_either_loads_or_is_backed_up(document: object) -> None:
+def test_any_json_file_loads_or_is_backed_up_or_is_refused(document: object) -> None:
     with new_app() as app:
         original = json.dumps(document)
         app.write(original)
 
         result = app.run("--venue", "Rock", typed=["y"])
 
+        backups = list(app.state_file.parent.glob("*.corrupt-*"))
+        if is_from_a_newer_version(document):
+            assert result.exit_status == 1
+            assert app.state_file.read_text(encoding="utf-8") == original
+            assert not backups
+            return
         assert result.exit_status == 0
         assert len(app.venues["Rock"]["worn"]) == 1
-        backups = list(app.state_file.parent.glob("*.corrupt-*"))
         assert bool(backups) == bool(result.errors)
         assert all(backup.read_text(encoding="utf-8") == original for backup in backups)

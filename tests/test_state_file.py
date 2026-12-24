@@ -246,3 +246,31 @@ def test_file_that_cannot_be_read_or_backed_up_still_starts_the_app(app: App) ->
     assert result.exit_status == 0
     assert result.errors
     assert {venue.worn for venue in result.progress.values()} == {0}
+
+
+@pytest.mark.parametrize(
+    "options",
+    [[], ["--status"], ["--venue", "Beach"], ["--reset", "Beach"], ["--reset-all"]],
+    ids=" ".join,
+)
+def test_file_from_a_newer_version_is_refused_and_left_alone(app: App, options: list[str]) -> None:
+    newer = '{"schema_version": 2, "venues": {}, "wishlist": []}'
+    app.write(newer)
+
+    result = app.run(*options, typed=[])
+
+    assert result.exit_status == 1
+    assert result.output == ""
+    assert app.state_file.read_text(encoding="utf-8") == newer
+
+
+def test_file_from_a_newer_version_is_not_mistaken_for_an_unreadable_one(app: App) -> None:
+    """A new format may store venues in a way this version can't read."""
+    newer = '{"schema_version": 2, "venues": ["Beach"]}'
+    app.write(newer)
+
+    result = app.run("--reset", "Beach")
+
+    assert result.exit_status == 1
+    assert app.state_file.read_text(encoding="utf-8") == newer
+    assert not backup_of(app).exists()

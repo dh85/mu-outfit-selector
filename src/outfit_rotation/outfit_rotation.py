@@ -435,7 +435,6 @@ class VenueProgress:
 
 @dataclass
 class RotationState:
-    schema_version: int = SCHEMA_VERSION
     venues: dict[str, VenueProgress] = field(default_factory=dict)
 
 
@@ -501,8 +500,14 @@ def _decode_progress(value: object, venue: str) -> VenueProgress:
     )
 
 
-def _decode_state(value: object) -> RotationState:
-    data = _object_dict(value, "state")
+def _decode_schema_version(data: dict[str, object]) -> int:
+    version = data.get("schema_version", SCHEMA_VERSION)
+    if isinstance(version, bool) or not isinstance(version, int):
+        raise TypeError("schema_version must be an integer")
+    return version
+
+
+def _decode_state(data: dict[str, object]) -> RotationState:
     venues_value = data.get("venues", {})
     venues_data = _object_dict(venues_value, "venues")
     venues = {venue: _decode_progress(progress, venue) for venue, progress in venues_data.items()}
@@ -510,10 +515,7 @@ def _decode_state(value: object) -> RotationState:
     legacy_christmas = venues.pop("Christmas", None)
     if legacy_christmas is not None:
         _ = venues.setdefault("Christmas Party", legacy_christmas)
-    schema_value = data.get("schema_version", SCHEMA_VERSION)
-    if isinstance(schema_value, bool) or not isinstance(schema_value, int):
-        raise TypeError("schema_version must be an integer")
-    return RotationState(schema_version=schema_value, venues=venues)
+    return RotationState(venues=venues)
 
 
 def load_state(path: Path) -> RotationState:
@@ -521,7 +523,14 @@ def load_state(path: Path) -> RotationState:
         return RotationState()
     try:
         parsed = cast(object, json.loads(path.read_text(encoding="utf-8")))
-        return _decode_state(parsed)
+        data = _object_dict(parsed, "state")
+        # Checked first, because a newer format may not decode and would be mistaken for a corrupt file.
+        if _decode_schema_version(data) > SCHEMA_VERSION:
+            raise SystemExit(
+                f"This history file was saved by a newer version of the app: {path}\n"
+                + "It hasn't been changed. Update the app to use it."
+            )
+        return _decode_state(data)
     # ValueError covers text that isn't valid UTF-8, isn't JSON, or holds a number too long to read.
     except (OSError, ValueError, TypeError) as error:
         timestamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
@@ -545,7 +554,7 @@ def save_state(path: Path, state: RotationState) -> None:
             "last_worn": progress.last_worn,
         }
     payload: dict[str, object] = {
-        "schema_version": state.schema_version,
+        "schema_version": SCHEMA_VERSION,
         "venues": venues,
     }
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -674,7 +683,6 @@ def recommend_tracked(state: RotationState, path: Path, venue: str) -> bool:
                 current.worn.append(candidate)
                 current.last_worn = candidate
                 state.venues[venue] = current
-                state.schema_version = SCHEMA_VERSION
                 save_state(path, state)
                 print(f"Marked {candidate} as worn.")
                 remaining = len(pool.intersection(current.remaining))
@@ -705,7 +713,6 @@ def reset_venue(state: RotationState, path: Path, venue: str) -> None:
 
 def reset_all_locations(state: RotationState, path: Path) -> None:
     state.venues.clear()
-    state.schema_version = SCHEMA_VERSION
     save_state(path, state)
     print("Reset every location, including the All pool. All cycles start at 1.")
 

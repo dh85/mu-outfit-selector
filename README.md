@@ -76,7 +76,7 @@ Use only one of `--venue`, `--status`, `--reset` and `--reset-all` at a time. Pu
 
 On Linux and macOS, `XDG_STATE_HOME` replaces `~/.local/state` if you've set it. To use a different file, set `OUTFIT_STATE_FILE` or pass `--state-file`.
 
-If the file can't be read, the app saves a copy beside it and starts with an empty history.
+If the file can't be read, the app saves a copy beside it and starts with an empty history. If a newer version of the app saved the file, the app stops and leaves it unchanged.
 
 ## Changing the outfits
 
