@@ -7,14 +7,12 @@ changes = [
     ['return cast(dict[str, object], value)', 'return cast(None, value)'],
     ['values = cast(list[object], value)', 'values = cast(None, value)'],
     ['return tuple(cast(list[str], values))', 'return tuple(cast(None, values))'],
-    ['parsed = cast(object, json.loads(path.read_text(encoding="utf-8")))', 'parsed = cast(None, json.loads(path.read_text(encoding="utf-8")))'],
+    ['parsed = cast(object, json.loads(content.decode()))', 'parsed = cast(None, json.loads(content.decode()))'],
 ]
 
 [[harmless]]
 reason = "UTF-8 is Python's default from 3.15, and its name ignores capitals."
 changes = [
-    ['parsed = cast(object, json.loads(path.read_text(encoding="utf-8")))', 'parsed = cast(object, json.loads(path.read_text(encoding=None)))'],
-    ['parsed = cast(object, json.loads(path.read_text(encoding="utf-8")))', 'parsed = cast(object, json.loads(path.read_text(encoding="UTF-8")))'],
     ['_ = temporary.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")', '_ = temporary.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding=None)'],
     ['_ = temporary.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")', '_ = temporary.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", )'],
     ['_ = temporary.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")', '_ = temporary.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="UTF-8")'],

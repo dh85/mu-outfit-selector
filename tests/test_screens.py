@@ -1,7 +1,9 @@
 """The exact text of every screen. Change wording here, and only here."""
 
+from pathlib import Path
+
 import pytest
-from support import DECEMBER, App, outfits_for, progress
+from support import DECEMBER, App, outfits_for, permissions, progress
 
 MENU = """
 Outfit Rotation
@@ -168,13 +170,38 @@ def test_unreadable_state_file(app: App, document: str, reason: str) -> None:
     )
 
 
-def test_unreadable_state_file_that_cannot_be_backed_up(app: App) -> None:
+def test_state_file_that_cannot_be_saved(tmp_path: Path) -> None:
+    (tmp_path / "file").touch()
+    app = App(tmp_path / "file" / "state.json")
+
+    result = app.run("--reset", "Beach")
+
+    assert result.output == ""
+    assert result.errors == f"Couldn't save to this history file: {app.state_file}\nFile exists\nNothing was changed.\n"
+
+
+def test_state_file_that_cannot_be_opened(app: App) -> None:
     app.state_file.mkdir()
 
-    first, second = app.run("--status").errors.splitlines()
+    result = app.run("--status")
 
-    assert first == "Warning: state is unreadable and could not be backed up."
-    assert second.startswith("Starting with fresh state: ")
+    assert result.output == ""
+    assert result.errors == (
+        f"This history file can't be read: {app.state_file}\nIs a directory\nIt hasn't been changed.\n"
+    )
+
+
+def test_unreadable_state_file_that_cannot_be_backed_up(app: App) -> None:
+    app.write("[]")
+    with permissions(app.state_file.parent, 0o500):
+        result = app.run("--status")
+
+    assert result.output == ""
+    assert result.errors == (
+        f"This history file can't be read: {app.state_file}\n"
+        "state must be an object, and a backup couldn't be saved: Permission denied\n"
+        "It hasn't been changed.\n"
+    )
 
 
 def test_state_file_from_a_newer_version(app: App) -> None:

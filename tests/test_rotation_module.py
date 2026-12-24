@@ -133,3 +133,38 @@ def test_no_outfit_repeats_within_a_cycle_whatever_is_in_season(out_of_season_ea
         worn_by_cycle[draw.status.cycle].append(outfit)
         saved = draw.wear(outfit).saved
         assert sorted(saved.worn + saved.remaining) == sorted(OUTFITS)
+
+
+class TestWearingAfterTheRotationHasMovedOn:
+    """The outfit was suggested before another window changed the venue's history."""
+
+    def test_outfits_worn_since_the_draw_are_kept(self) -> None:
+        draw = rotation_from(VenueProgress()).draw()
+        latest = rotation_from(VenueProgress(worn=("cape",), last_worn="cape"))
+
+        assert draw.wear("apron", latest=latest).saved == VenueProgress(
+            worn=("cape", "apron"), remaining=("Boots", "Dress"), last_worn="apron"
+        )
+
+    def test_outfit_already_worn_in_the_same_cycle_is_not_worn_twice(self) -> None:
+        draw = rotation_from(VenueProgress(worn=("Boots", "cape", "Dress"))).draw()
+        latest = rotation_from(VenueProgress(worn=("Boots", "cape", "Dress", "apron"), last_worn="apron"))
+
+        assert draw.wear("apron", latest=latest).saved == latest.saved
+
+    def test_next_cycle_starts_only_once(self) -> None:
+        draw = rotation_from(VenueProgress(cycle=3, worn=("apron", "Boots", "cape", "Dress"))).draw()
+        latest = rotation_from(VenueProgress(cycle=4, worn=("cape",), last_worn="cape"))
+
+        assert draw.wear("apron", latest=latest).saved == VenueProgress(
+            cycle=4, worn=("cape", "apron"), remaining=("Boots", "Dress"), last_worn="apron"
+        )
+
+    def test_cycle_finished_since_the_draw_is_followed_by_the_next(self) -> None:
+        # Another window reset the venue, then wore everything in what is now an earlier cycle.
+        draw = rotation_from(VenueProgress(cycle=3)).draw()
+        latest = rotation_from(VenueProgress(cycle=1, worn=("apron", "Boots", "cape", "Dress"), last_worn="Dress"))
+
+        assert draw.wear("apron", latest=latest).saved == VenueProgress(
+            cycle=2, worn=("apron",), remaining=("Boots", "cape", "Dress"), last_worn="apron"
+        )
