@@ -66,7 +66,7 @@ def test_wearing_an_outfit_gives_a_new_rotation_and_leaves_the_old_one_unchanged
     saved = VenueProgress(cycle=2, worn=("cape",), remaining=("Dress", "apron", "Boots"), last_worn="cape")
     rotation = rotation_from(saved)
 
-    after = rotation.draw().wear("apron")
+    after = rotation.draw().wear("apron", latest=saved)
 
     assert after.saved == VenueProgress(
         cycle=2, worn=("cape", "apron"), remaining=("Dress", "Boots"), last_worn="apron"
@@ -87,7 +87,7 @@ def test_draw_after_a_finished_cycle_comes_from_the_next_one() -> None:
     assert sorted(draw.outfits) == ["Boots", "apron", "cape"]
     # Only wearing an outfit starts the next cycle.
     assert rotation.status == Status(cycle=3, worn=3, remaining=0, total=3)
-    assert draw.wear("cape").saved == VenueProgress(
+    assert draw.wear("cape", latest=saved).saved == VenueProgress(
         cycle=4, worn=("cape",), remaining=("apron", "Boots", "Dress"), last_worn="cape"
     )
 
@@ -111,7 +111,7 @@ def test_only_outfits_in_the_draw_can_be_worn(outfit: str) -> None:
     draw = rotation_from(VenueProgress(worn=("cape",)), out_of_season={"Dress"}).draw()
 
     with pytest.raises(ValueError, match=outfit):
-        draw.wear(outfit)
+        draw.wear(outfit, latest=VenueProgress(worn=("cape",)))
 
 
 def test_reset_makes_every_outfit_unworn_and_keeps_the_cycle_number() -> None:
@@ -131,7 +131,7 @@ def test_no_outfit_repeats_within_a_cycle_whatever_is_in_season(out_of_season_ea
         assert outfit not in out_of_season
         assert outfit not in worn_by_cycle.setdefault(draw.status.cycle, [])
         worn_by_cycle[draw.status.cycle].append(outfit)
-        saved = draw.wear(outfit).saved
+        saved = draw.wear(outfit, latest=saved).saved
         assert sorted(saved.worn + saved.remaining) == sorted(OUTFITS)
 
 
@@ -140,7 +140,7 @@ class TestWearingAfterTheRotationHasMovedOn:
 
     def test_outfits_worn_since_the_draw_are_kept(self) -> None:
         draw = rotation_from(VenueProgress()).draw()
-        latest = rotation_from(VenueProgress(worn=("cape",), last_worn="cape"))
+        latest = VenueProgress(worn=("cape",), last_worn="cape")
 
         assert draw.wear("apron", latest=latest).saved == VenueProgress(
             worn=("cape", "apron"), remaining=("Boots", "Dress"), last_worn="apron"
@@ -148,13 +148,13 @@ class TestWearingAfterTheRotationHasMovedOn:
 
     def test_outfit_already_worn_in_the_same_cycle_is_not_worn_twice(self) -> None:
         draw = rotation_from(VenueProgress(worn=("Boots", "cape", "Dress"))).draw()
-        latest = rotation_from(VenueProgress(worn=("Boots", "cape", "Dress", "apron"), last_worn="apron"))
+        latest = VenueProgress(worn=("Boots", "cape", "Dress", "apron"), last_worn="apron")
 
-        assert draw.wear("apron", latest=latest).saved == latest.saved
+        assert draw.wear("apron", latest=latest).saved == latest
 
     def test_next_cycle_starts_only_once(self) -> None:
         draw = rotation_from(VenueProgress(cycle=3, worn=("apron", "Boots", "cape", "Dress"))).draw()
-        latest = rotation_from(VenueProgress(cycle=4, worn=("cape",), last_worn="cape"))
+        latest = VenueProgress(cycle=4, worn=("cape",), last_worn="cape")
 
         assert draw.wear("apron", latest=latest).saved == VenueProgress(
             cycle=4, worn=("cape", "apron"), remaining=("Boots", "Dress"), last_worn="apron"
@@ -163,33 +163,8 @@ class TestWearingAfterTheRotationHasMovedOn:
     def test_cycle_finished_since_the_draw_is_followed_by_the_next(self) -> None:
         # Another window reset the venue, then wore everything in what is now an earlier cycle.
         draw = rotation_from(VenueProgress(cycle=3)).draw()
-        latest = rotation_from(VenueProgress(cycle=1, worn=("apron", "Boots", "cape", "Dress"), last_worn="Dress"))
+        latest = VenueProgress(cycle=1, worn=("apron", "Boots", "cape", "Dress"), last_worn="Dress")
 
         assert draw.wear("apron", latest=latest).saved == VenueProgress(
             cycle=2, worn=("apron",), remaining=("Boots", "cape", "Dress"), last_worn="apron"
-        )
-
-
-class TestWearingAfterTheSeasonHasChanged:
-    """The outfit was suggested just before midnight and worn just after. The season it was suggested in applies."""
-
-    def test_promised_cycle_starts_when_more_outfits_come_into_season(self) -> None:
-        saved = VenueProgress(cycle=3, worn=("apron", "Boots", "cape"), remaining=("Dress",), last_worn="cape")
-        draw = rotation_from(saved, out_of_season={"Dress"}).draw()
-
-        after = draw.wear("apron", latest=rotation_from(saved))
-
-        assert after.saved == VenueProgress(
-            cycle=4, worn=("apron",), remaining=("Boots", "cape", "Dress"), last_worn="apron"
-        )
-        assert after.status == Status(cycle=4, worn=1, remaining=2, total=3)
-
-    def test_current_cycle_goes_on_when_its_last_outfits_go_out_of_season(self) -> None:
-        saved = VenueProgress(cycle=3, worn=("apron", "Boots"), remaining=("cape", "Dress"), last_worn="Boots")
-        draw = rotation_from(saved).draw()
-
-        after = draw.wear("Dress", latest=rotation_from(saved, out_of_season={"cape", "Dress"}))
-
-        assert after.saved == VenueProgress(
-            cycle=3, worn=("apron", "Boots", "Dress"), remaining=("cape",), last_worn="Dress"
         )

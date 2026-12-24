@@ -79,3 +79,33 @@ def test_out_of_season_wear_history_is_kept_but_not_counted(app: App) -> None:
     assert november.worn == 0
     assert app.venues["All"]["worn"][: len(seasonal)] == seasonal
     assert december.worn == len(seasonal) + 1
+
+
+class TestAnsweringAfterMidnight:
+    """The season an outfit was suggested in still applies when it is marked worn.
+
+    Times have no time zone, so midnight is the user's own wherever the tests run.
+    """
+
+    @pytest.fixture
+    def only_seasonal_left(self, app: App) -> list[str]:
+        """Leave only the seasonal outfits unworn, in cycle 3. Returns the worn ones."""
+        seasonal = seasonal_outfits(app)
+        worn = [outfit for outfit in outfits_for("All") if outfit not in seasonal]
+        app.save(All=progress(cycle=3, worn=worn, remaining=seasonal))
+        return worn
+
+    @pytest.mark.usefixtures("only_seasonal_left")
+    def test_new_cycle_suggested_in_november_starts_in_december(self, app: App) -> None:
+        before, after = datetime(2026, 11, 30, 23, 59), datetime(2026, 12, 1, 0, 1)
+
+        [suggested] = app.run("--venue", "All", typed=["y"], on=before, answered_on=after).suggestions
+
+        assert (app.venues["All"]["cycle"], app.venues["All"]["worn"]) == (4, [suggested])
+
+    def test_cycle_continued_in_december_goes_on_in_january(self, app: App, only_seasonal_left: list[str]) -> None:
+        before, after = datetime(2026, 12, 31, 23, 59), datetime(2027, 1, 1, 0, 1)
+
+        [suggested] = app.run("--venue", "All", typed=["y"], on=before, answered_on=after).suggestions
+
+        assert (app.venues["All"]["cycle"], app.venues["All"]["worn"]) == (3, [*only_seasonal_left, suggested])

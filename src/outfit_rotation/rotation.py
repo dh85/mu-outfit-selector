@@ -37,16 +37,15 @@ class Draw:
     def status(self) -> Status:
         return self._rotation.status
 
-    def wear(self, outfit: str, *, latest: Rotation | None = None) -> Rotation:
+    def wear(self, outfit: str, *, latest: VenueProgress) -> Rotation:
         """Return the rotation with this outfit worn, starting the new cycle if this draw comes from one.
 
-        Pass the latest rotation if it may have changed since this draw, to keep what has been worn since.
-        The season stays as it was for this draw, even if the latest rotation is from after midnight.
+        The latest saved progress keeps what has been worn since this draw, for example in another window.
+        The season stays as it was for this draw, even if it is now after midnight.
         """
         if outfit not in self.outfits:
             raise ValueError(f"{outfit!r} is not in this draw")
-        current = self._rotation._with_saved(latest.saved) if latest else self._rotation
-        return current._with_worn(outfit, self.status.cycle)
+        return self._rotation._with_saved(latest)._with_worn(outfit, self.status.cycle)
 
 
 class Rotation:
