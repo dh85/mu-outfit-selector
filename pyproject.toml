@@ -41,12 +41,25 @@ docstring-code-format = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = ["-q"]
+addopts = ["-q", "-n", "auto"]
+
+[tool.coverage.run]
+branch = true
+source = ["outfit_rotation"]
+
+[tool.mutmut]
+source_paths = ["src/"]
+# mutmut runs tests itself, many times over, so it needs one process and a fixed order.
+pytest_add_cli_args = ["-n", "0", "-p", "no:randomly"]
 
 [dependency-groups]
 dev = [
+    "hypothesis>=6.177.4",
+    "mutmut>=3.10.0",
     "pytest>=9.1.1",
     "pytest-cov==7.1.0",
+    "pytest-randomly>=5.1.0",
+    "pytest-xdist>=3.9.0",
     "ruff==0.17.8",
     "ty==1.5.0",
 ]

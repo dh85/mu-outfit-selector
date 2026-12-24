@@ -1,3 +1,11 @@
+## Working on this repo
+
+- Work on a branch and open a PR against `main`. Commit, push and merge only when the user asks.
+- The app has no runtime dependencies. Ask the user before adding one.
+- A change is done when the checks under "Development" in `README.md` pass. A Stop hook runs them on uncommitted Python changes; run them yourself before committing.
+- Rules for code and tests are in `.claude/rules/`. They load when you open a file in `src/` or `tests/`, so read them first if you edit those files through the shell.
+- Update `README.md` in the same PR when a command, option or setup step changes.
+
 ## Agent skills
 
 ### Issue tracker
