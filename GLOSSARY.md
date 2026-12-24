@@ -15,7 +15,14 @@ The venue that contains every other venue's outfits. Its cycle is its own: weari
 A named look that belongs to one or more venues.
 
 **Cycle**:
-One pass through a venue's outfits in which none repeats. The next cycle starts once every available outfit has been worn.
+One pass through a venue's outfits in which none repeats. The next cycle starts when an outfit is worn after every available one has been.
+
+**Rotation**:
+A venue's ongoing series of cycles, including which outfits are worn in the current one and which was worn last. Each venue has its own.
+_Avoid_: Progress; "the rotation" for every venue together
+
+**Draw**:
+A venue's unworn, available outfits in the random order they'll be suggested. In a new cycle, the outfit worn last comes after all the others.
 
 **Worn**:
 Confirmed by the user for one venue in its current cycle. Being suggested doesn't make an outfit worn.

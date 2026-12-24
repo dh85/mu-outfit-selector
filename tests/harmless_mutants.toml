@@ -6,7 +6,7 @@ reason = "Type hints for the type checker. cast() does nothing when the app runs
 changes = [
     ['return cast(dict[str, object], value)', 'return cast(None, value)'],
     ['values = cast(list[object], value)', 'values = cast(None, value)'],
-    ['return cast(list[str], values)', 'return cast(None, values)'],
+    ['return tuple(cast(list[str], values))', 'return tuple(cast(None, values))'],
     ['parsed = cast(object, json.loads(path.read_text(encoding="utf-8")))', 'parsed = cast(None, json.loads(path.read_text(encoding="utf-8")))'],
 ]
 
@@ -42,13 +42,4 @@ reason = "The temporary file is gone once saving finishes, so its name doesn't m
 changes = [
     ['temporary = path.with_suffix(path.suffix + ".tmp")', 'temporary = path.with_suffix(path.suffix + "XX.tmpXX")'],
     ['temporary = path.with_suffix(path.suffix + ".tmp")', 'temporary = path.with_suffix(path.suffix + ".TMP")'],
-]
-
-[[harmless]]
-reason = "Every outfit name today sorts the same way with or without ignoring capitals. A new name could change that."
-changes = [
-    ['return sorted(outfits, key=str.casefold)', 'return sorted(outfits, key=None)'],
-    ['return sorted(outfits, key=str.casefold)', 'return sorted(outfits, )'],
-    ['additions = sorted(pool - known, key=str.casefold)', 'additions = sorted(pool - known, key=None)'],
-    ['additions = sorted(pool - known, key=str.casefold)', 'additions = sorted(pool - known, )'],
 ]

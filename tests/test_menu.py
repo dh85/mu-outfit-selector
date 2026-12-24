@@ -80,6 +80,17 @@ def test_showing_status_returns_to_the_menu(worn_app: App, answer: str) -> None:
     assert result.progress["Blues"].worn == 0
 
 
+@pytest.mark.parametrize("look", [["s"], ["Rock", "b", "Blues", "b"]], ids=["status", "suggestion"])
+def test_looking_at_venues_does_not_change_what_is_saved_for_them(app: App, look: list[str]) -> None:
+    rock = progress(cycle=2, worn=["No Longer Listed"], remaining=[])
+    app.save(Rock=rock)
+
+    app.run(typed=[*look, "Beach", "y"])
+
+    assert app.venues.keys() == {"Rock", "Beach"}
+    assert app.venues["Rock"] == rock
+
+
 @pytest.mark.parametrize("confirmation", ["y", "Y", "yes", " Yes "])
 def test_resetting_one_venue(worn_app: App, confirmation: str) -> None:
     result = worn_app.run(typed=["r", "beach", confirmation, "s", "q"])
