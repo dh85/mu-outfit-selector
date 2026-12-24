@@ -8,7 +8,7 @@ CHECKS = (
     ("ruff", "check"),
     ("ruff", "format", "--check"),
     ("ty", "check"),
-    ("pytest",),
+    ("pytest", "--cov"),
 )
 
 

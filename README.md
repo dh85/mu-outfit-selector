@@ -91,16 +91,20 @@ Run these checks before committing. GitHub runs them on every pull request too:
 uv run ruff check
 uv run ruff format --check
 uv run ty check
-uv run pytest
+uv run pytest --cov
 ```
 
 `uv run ruff check --fix` and `uv run ruff format` fix most style problems.
 
-Tests run in parallel and in random order, each with its own temporary history file. For deeper checks:
+Tests run in parallel and in random order, each with its own temporary history file. They fail if any line or branch isn't covered. Leave out `--cov` when running only some of them, such as `uv run pytest -k seasonal`.
+
+Tests marked as expected failures in `tests/test_known_bugs.py` describe known bugs, each with its GitHub issue number.
+
+Mutation tests make small deliberate mistakes in the code and list any that the tests don't notice. They take about a minute:
 
 ```sh
-uv run pytest --cov --cov-report=term-missing    # code the tests don't reach
-uv run mutmut run                                # mistakes the tests don't notice
+uv run mutmut run
+uv run mutmut results
 ```
 
 To try the app without touching your own history:

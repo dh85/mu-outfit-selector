@@ -46,6 +46,12 @@ addopts = ["-q", "-n", "auto"]
 [tool.coverage.run]
 branch = true
 source = ["outfit_rotation"]
+# Measure the app when tests start it as a separate process.
+patch = ["subprocess"]
+
+[tool.coverage.report]
+fail_under = 100
+show_missing = true
 
 [tool.mutmut]
 source_paths = ["src/"]
@@ -61,5 +67,6 @@ dev = [
     "pytest-randomly>=5.1.0",
     "pytest-xdist>=3.9.0",
     "ruff==0.17.8",
+    "time-machine>=3.6.0",
     "ty==1.5.0",
 ]
