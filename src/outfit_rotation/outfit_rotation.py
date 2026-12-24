@@ -12,13 +12,14 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import random
 import shutil
 import sys
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import cast
+
+from outfit_rotation.rotation import Rotation, VenueProgress
 
 VENUE_POOLS: dict[str, set[str]] = {
     "Sin Club": {
@@ -426,15 +427,7 @@ SCHEMA_VERSION = 1
 
 
 @dataclass
-class VenueProgress:
-    cycle: int = 1
-    remaining: list[str] = field(default_factory=list)
-    worn: list[str] = field(default_factory=list)
-    last_worn: str | None = None
-
-
-@dataclass
-class RotationState:
+class WornHistory:
     venues: dict[str, VenueProgress] = field(default_factory=dict)
 
 
@@ -475,13 +468,13 @@ def _object_dict(value: object, label: str) -> dict[str, object]:
     return cast(dict[str, object], value)
 
 
-def _string_list(value: object, label: str) -> list[str]:
+def _strings(value: object, label: str) -> tuple[str, ...]:
     if not isinstance(value, list):
         raise TypeError(f"{label} must be a list")
     values = cast(list[object], value)
     if not all(isinstance(item, str) for item in values):
         raise TypeError(f"{label} must contain only strings")
-    return cast(list[str], values)
+    return tuple(cast(list[str], values))
 
 
 def _decode_progress(value: object, venue: str) -> VenueProgress:
@@ -494,8 +487,8 @@ def _decode_progress(value: object, venue: str) -> VenueProgress:
         raise TypeError(f"last_worn for {venue} must be a string or null")
     return VenueProgress(
         cycle=max(1, cycle_value),
-        remaining=_string_list(data.get("remaining", []), f"remaining for {venue}"),
-        worn=_string_list(data.get("worn", []), f"worn for {venue}"),
+        remaining=_strings(data.get("remaining", []), f"remaining for {venue}"),
+        worn=_strings(data.get("worn", []), f"worn for {venue}"),
         last_worn=last_worn_value,
     )
 
@@ -507,7 +500,7 @@ def _decode_schema_version(data: dict[str, object]) -> int:
     return version
 
 
-def _decode_state(data: dict[str, object]) -> RotationState:
+def _decode_state(data: dict[str, object]) -> WornHistory:
     venues_value = data.get("venues", {})
     venues_data = _object_dict(venues_value, "venues")
     venues = {venue: _decode_progress(progress, venue) for venue, progress in venues_data.items()}
@@ -515,12 +508,12 @@ def _decode_state(data: dict[str, object]) -> RotationState:
     legacy_christmas = venues.pop("Christmas", None)
     if legacy_christmas is not None:
         _ = venues.setdefault("Christmas Party", legacy_christmas)
-    return RotationState(venues=venues)
+    return WornHistory(venues=venues)
 
 
-def load_state(path: Path) -> RotationState:
+def load_state(path: Path) -> WornHistory:
     if not path.exists():
-        return RotationState()
+        return WornHistory()
     try:
         parsed = cast(object, json.loads(path.read_text(encoding="utf-8")))
         data = _object_dict(parsed, "state")
@@ -541,12 +534,12 @@ def load_state(path: Path) -> RotationState:
         except OSError:
             print("Warning: state is unreadable and could not be backed up.", file=sys.stderr)
         print(f"Starting with fresh state: {error}", file=sys.stderr)
-        return RotationState()
+        return WornHistory()
 
 
-def save_state(path: Path, state: RotationState) -> None:
+def save_state(path: Path, history: WornHistory) -> None:
     venues: dict[str, object] = {}
-    for venue, progress in state.venues.items():
+    for venue, progress in history.venues.items():
         venues[venue] = {
             "cycle": progress.cycle,
             "remaining": progress.remaining,
@@ -563,10 +556,6 @@ def save_state(path: Path, state: RotationState) -> None:
     _ = temporary.replace(path)
 
 
-def new_cycle(outfits: set[str]) -> list[str]:
-    return sorted(outfits, key=str.casefold)
-
-
 def eligible_pool(venue: str) -> set[str]:
     """Apply seasonal availability without removing saved outfit history."""
     pool = VENUE_POOLS[venue]
@@ -575,21 +564,9 @@ def eligible_pool(venue: str) -> set[str]:
     return pool.copy()
 
 
-def venue_state(state: RotationState, venue: str) -> VenueProgress:
-    """Return one venue's state, repaired after outfit-list changes, without changing what is saved."""
-    pool = VENUE_POOLS[venue]
-    saved = state.venues.get(venue, VenueProgress())
-    worn = [name for name in dict.fromkeys(saved.worn) if name in pool]
-    remaining = [name for name in dict.fromkeys(saved.remaining) if name in pool and name not in worn]
-    # Newly added outfits join the current cycle rather than waiting for reset.
-    additions = new_cycle(pool.difference(worn, remaining))
-    return replace(saved, worn=worn, remaining=remaining + additions)
-
-
-def start_next_cycle(current: VenueProgress, pool: set[str]) -> None:
-    current.cycle += 1
-    current.worn = []
-    current.remaining = new_cycle(outfits=pool)
+def rotation_for(history: WornHistory, venue: str) -> Rotation:
+    saved = history.venues.get(venue, VenueProgress())
+    return Rotation(saved, outfits=VENUE_POOLS[venue], in_season=eligible_pool(venue))
 
 
 def choose_venue(*, for_reset: bool = False) -> str | None:
@@ -635,52 +612,38 @@ def resolve_venue(value: str) -> str:
     raise SystemExit(f"Unknown venue: {value!r}\nValid venues: {valid}")
 
 
-def show_status(state: RotationState) -> None:
+def show_status(history: WornHistory) -> None:
     print("\nRotation status")
     print("=" * 15)
     for venue in VENUE_POOLS:
-        pool = eligible_pool(venue)
-        current = venue_state(state, venue)
-        worn = len(pool.intersection(current.worn))
-        remaining = len(pool.intersection(current.remaining))
+        status = rotation_for(history, venue).status
         print(
-            f"{venue:<18} cycle {current.cycle:<3} " + f"worn {worn:>2}/{len(pool):<2}  " + f"remaining {remaining:>2}"
+            f"{venue:<18} cycle {status.cycle:<3} "
+            + f"worn {status.worn:>2}/{status.total:<2}  "
+            + f"remaining {status.remaining:>2}"
         )
 
 
-def recommend_tracked(state: RotationState, path: Path, venue: str) -> bool:
-    pool = eligible_pool(venue)
-    current = venue_state(state, venue)
+def suggest_outfit(history: WornHistory, path: Path, venue: str) -> bool:
+    """Suggest outfits until one is worn. Return whether one was."""
+    draw = rotation_for(history, venue).draw()
     print(f"\n{venue}")
     print("-" * len(venue))
-    if not pool.intersection(current.remaining):
-        current = replace(current)
-        start_next_cycle(current, VENUE_POOLS[venue])
-        print(f"Previous cycle complete. Drawing from cycle {current.cycle}.")
+    if draw.starts_new_cycle:
+        print(f"Previous cycle complete. Drawing from cycle {draw.status.cycle}.")
+    print(f"Cycle {draw.status.cycle}: {draw.status.worn}/{draw.status.total} worn, {draw.status.remaining} available.")
 
-    suggestions = [name for name in current.remaining if name in pool]
-    random.SystemRandom().shuffle(suggestions)
-    # Suggestions are taken from the end, so this offers the outfit worn last after all the others.
-    suggestions.sort(key=lambda name: name != current.last_worn)
-    print(
-        f"Cycle {current.cycle}: {len(pool.intersection(current.worn))}/{len(pool)} worn, {len(suggestions)} available."
-    )
-
-    while suggestions:
-        candidate = suggestions.pop()
-        print(f"\nWear: {candidate}")
+    for outfit in draw.outfits:
+        print(f"\nWear: {outfit}")
         while True:
             answer = input("[Y] Mark worn / [S] Skip / [B] Back: ").strip().lower()
             if answer in {"", "y", "yes"}:
-                current.remaining.remove(candidate)
-                current.worn.append(candidate)
-                current.last_worn = candidate
-                state.venues[venue] = current
-                save_state(path, state)
-                print(f"Marked {candidate} as worn.")
-                remaining = len(pool.intersection(current.remaining))
-                if remaining:
-                    print(f"{remaining} outfits remain in this cycle.")
+                rotation = draw.wear(outfit)
+                history.venues[venue] = rotation.saved
+                save_state(path, history)
+                print(f"Marked {outfit} as worn.")
+                if rotation.status.remaining:
+                    print(f"{rotation.status.remaining} outfits remain in this cycle.")
                 else:
                     print("Cycle complete. The next selection starts a fresh cycle.")
                 return True
@@ -694,19 +657,15 @@ def recommend_tracked(state: RotationState, path: Path, venue: str) -> bool:
     return False
 
 
-def reset_venue(state: RotationState, path: Path, venue: str) -> None:
-    previous = state.venues.get(venue)
-    state.venues[venue] = VenueProgress(
-        cycle=max(1, previous.cycle) if previous else 1,
-        remaining=new_cycle(VENUE_POOLS[venue]),
-    )
-    save_state(path, state)
+def reset_venue(history: WornHistory, path: Path, venue: str) -> None:
+    history.venues[venue] = rotation_for(history, venue).reset().saved
+    save_state(path, history)
     print(f"Reset {venue}. All outfits for this location are available.")
 
 
-def reset_all_locations(state: RotationState, path: Path) -> None:
-    state.venues.clear()
-    save_state(path, state)
+def reset_all_locations(history: WornHistory, path: Path) -> None:
+    history.venues.clear()
+    save_state(path, history)
     print("Reset every location, including the All pool. All cycles start at 1.")
 
 
@@ -743,26 +702,26 @@ def main() -> int:
 def run() -> int:
     args = parse_args()
     state_path = args.state_file.expanduser().resolve()
-    state = load_state(state_path)
+    history = load_state(state_path)
     if args.status:
-        show_status(state)
+        show_status(history)
         return 0
     if args.reset_all:
-        reset_all_locations(state, state_path)
+        reset_all_locations(history, state_path)
         return 0
     if args.reset:
-        reset_venue(state, state_path, resolve_venue(args.reset))
+        reset_venue(history, state_path, resolve_venue(args.reset))
         return 0
     if args.venue:
         venue = resolve_venue(args.venue)
-        _ = recommend_tracked(state, state_path, venue)
+        _ = suggest_outfit(history, state_path, venue)
         return 0
     while True:
         venue = choose_venue()
         if venue is None:
             return 0
         if venue == "__status__":
-            show_status(state)
+            show_status(history)
             continue
         if venue == "__reset__":
             target = choose_venue(for_reset=True)
@@ -770,11 +729,11 @@ def run() -> int:
                 "y",
                 "yes",
             }:
-                reset_venue(state, state_path, target)
+                reset_venue(history, state_path, target)
             continue
         if venue == "__reset_all__":
             if input("Clear worn history for every location? [y/N]: ").strip().lower() in {"y", "yes"}:
-                reset_all_locations(state, state_path)
+                reset_all_locations(history, state_path)
             continue
-        if recommend_tracked(state, state_path, venue):
+        if suggest_outfit(history, state_path, venue):
             return 0

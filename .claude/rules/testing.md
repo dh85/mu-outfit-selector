@@ -8,12 +8,12 @@ paths:
 
 - Make every behaviour change test-first with the `mattpocock-skills:tdd` skill. If test-first isn't feasible, say why and add the test afterwards. Edits to the outfit lists need no test.
 - `uv run pytest --cov` must reach 100% of lines and branches. Give each `# pragma: no cover` a reason on the same line.
-- Test through public interfaces, so tests survive any change that keeps behaviour the same (`docs/adr/0001-test-through-public-interfaces.md`). Today that means the command line and the state file. A module with a clear boundary gets unit tests at its own public interface.
+- Test through public interfaces, so tests survive any change that keeps behaviour the same (`docs/adr/0001-test-through-public-interfaces.md`). Today that means the command line with its state file, and `Rotation` in `src/outfit_rotation/rotation.py`, tested in `tests/test_rotation_module.py`. Any other module with a clear boundary gets unit tests at its own public interface.
 - Match the test to the behaviour:
   - **Unit**: one rule of a module, through that module's public interface.
   - **Property** (`hypothesis`): anything that must hold for all inputs, such as no repeats within a cycle, or saving then loading state.
   - **Integration**: the command line end to end, from arguments and typed answers to output and state file.
-- Drive the app with the `app` fixture and `tests/support.py`.
+- Drive the app with the `app` fixture and `tests/support.py`. Test `Rotation` with made-up outfits.
 - Check the exact wording of screens in `tests/test_screens.py` only. Elsewhere, check names, counts and results.
 - Get a venue's outfits from `outfits_for`, so edits to the outfit lists don't break tests.
 - Before opening a PR that changes code or tests, run `uv run python scripts/mutants.py`. It must pass. Catch each reported mutant with a test. Add it to `tests/harmless_mutants.toml` only if no user could notice the change, with the reason, and point it out in the PR. Running `mutmut` directly can show out-of-date results.
