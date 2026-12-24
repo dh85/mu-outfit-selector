@@ -168,3 +168,28 @@ class TestWearingAfterTheRotationHasMovedOn:
         assert draw.wear("apron", latest=latest).saved == VenueProgress(
             cycle=2, worn=("apron",), remaining=("Boots", "cape", "Dress"), last_worn="apron"
         )
+
+
+class TestWearingAfterTheSeasonHasChanged:
+    """The outfit was suggested just before midnight and worn just after. The season it was suggested in applies."""
+
+    def test_promised_cycle_starts_when_more_outfits_come_into_season(self) -> None:
+        saved = VenueProgress(cycle=3, worn=("apron", "Boots", "cape"), remaining=("Dress",), last_worn="cape")
+        draw = rotation_from(saved, out_of_season={"Dress"}).draw()
+
+        after = draw.wear("apron", latest=rotation_from(saved))
+
+        assert after.saved == VenueProgress(
+            cycle=4, worn=("apron",), remaining=("Boots", "cape", "Dress"), last_worn="apron"
+        )
+        assert after.status == Status(cycle=4, worn=1, remaining=2, total=3)
+
+    def test_current_cycle_goes_on_when_its_last_outfits_go_out_of_season(self) -> None:
+        saved = VenueProgress(cycle=3, worn=("apron", "Boots"), remaining=("cape", "Dress"), last_worn="Boots")
+        draw = rotation_from(saved).draw()
+
+        after = draw.wear("Dress", latest=rotation_from(saved, out_of_season={"cape", "Dress"}))
+
+        assert after.saved == VenueProgress(
+            cycle=3, worn=("apron", "Boots", "Dress"), remaining=("cape",), last_worn="Dress"
+        )
