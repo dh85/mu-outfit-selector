@@ -43,6 +43,8 @@ Wear: Neon Static
 
 The menu can also show your progress, or reset one venue or all of them.
 
+Ctrl-C or Ctrl-D closes the app at any point, leaving the current outfit unworn.
+
 You can skip the menu with these options:
 
 | Command | What it does |

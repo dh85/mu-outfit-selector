@@ -49,6 +49,15 @@ class Result:
         }
 
 
+class TypedAnswers(io.StringIO):
+    """A keyboard that fails the test if the app asks for more answers than were typed."""
+
+    def readline(self, size: int = -1, /) -> str:
+        line = super().readline(size)
+        assert line, "the app asked for another answer"
+        return line
+
+
 def run_app(
     *options: str,
     typed: list[str] | None = None,
@@ -60,7 +69,7 @@ def run_app(
     The default date is in December, when every outfit is in season.
     Pass a keyboard in place of typed answers to control how input behaves.
     """
-    answers = keyboard or io.StringIO("".join(f"{answer}\n" for answer in typed or []))
+    answers = keyboard or TypedAnswers("".join(f"{answer}\n" for answer in typed or []))
     output, errors = io.StringIO(), io.StringIO()
     with (
         # A timestamp, because a date with a time zone would also change the user's time zone.

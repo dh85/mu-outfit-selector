@@ -735,6 +735,18 @@ def parse_args() -> CliArgs:
 
 
 def main() -> int:
+    """Run the app and return its exit status."""
+    try:
+        return run()
+    except EOFError:  # Ctrl-D, the same as quitting
+        print()
+        return 0
+    except KeyboardInterrupt:  # Ctrl-C
+        print()
+        return 130
+
+
+def run() -> int:
     args = parse_args()
     state_path = args.state_file.expanduser().resolve()
     state = load_state(state_path)
