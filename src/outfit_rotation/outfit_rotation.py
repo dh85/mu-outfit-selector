@@ -7,7 +7,9 @@ Use the menu to reset one venue or the entire rotation.
 Explicitly Christmas-themed outfits are excluded from All outside December,
 but remain available through Christmas Party.
 """
+
 from __future__ import annotations
+
 import argparse
 import json
 import os
@@ -18,6 +20,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import cast
+
 VENUE_POOLS: dict[str, set[str]] = {
     "Sin Club": {
         "Acid Backbeat",
@@ -438,12 +441,14 @@ class RotationState:
 
 
 class CliArgs(argparse.Namespace):
-    """Typed argparse namespace for strict basedpyright configurations."""
+    """Typed argparse namespace for strict type checking."""
+
     venue: str | None
     status: bool
     reset: str | None
     reset_all: bool
     state_file: Path
+
     def __init__(self) -> None:
         super().__init__()
         self.venue = None
@@ -455,14 +460,14 @@ class CliArgs(argparse.Namespace):
 
 def default_state_path() -> Path:
     """Return an OS-appropriate persistent state path."""
-    override = os.environ.get("MU_OUTFIT_STATE_FILE")
+    override = os.environ.get("OUTFIT_STATE_FILE")
     if override:
         return Path(override).expanduser()
     if sys.platform == "win32":
         base = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData/Local"))
     else:
         base = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local" / "state"))
-    return base / "mu-outfit-rotation" / "state.json"
+    return base / "outfit-rotation" / "state.json"
 
 
 def _object_dict(value: object, label: str) -> dict[str, object]:
@@ -589,7 +594,7 @@ def start_next_cycle(current: VenueProgress, pool: set[str]) -> None:
 
 def choose_venue(*, for_reset: bool = False) -> str | None:
     names = list(VENUE_POOLS)
-    title = "Reset a location" if for_reset else "Mu Outfit Rotation"
+    title = "Reset a location" if for_reset else "Outfit Rotation"
     print(f"\n{title}")
     print("=" * len(title))
     for number, name in enumerate(names, start=1):
@@ -639,15 +644,11 @@ def show_status(state: RotationState) -> None:
         worn = len(pool.intersection(current.worn))
         remaining = len(pool.intersection(current.remaining))
         print(
-            f"{venue:<18} cycle {current.cycle:<3} "
-            + f"worn {worn:>2}/{len(pool):<2}  "
-            + f"remaining {remaining:>2}"
+            f"{venue:<18} cycle {current.cycle:<3} " + f"worn {worn:>2}/{len(pool):<2}  " + f"remaining {remaining:>2}"
         )
 
 
-def recommend_tracked(
-    state: RotationState, path: Path, venue: str
-) -> bool:
+def recommend_tracked(state: RotationState, path: Path, venue: str) -> bool:
     pool = eligible_pool(venue)
     if not pool:
         print(f"No outfits configured for {venue}.")
@@ -662,8 +663,9 @@ def recommend_tracked(
 
     suggestions = [name for name in current.remaining if name in pool]
     random.SystemRandom().shuffle(suggestions)
-    print(f"Cycle {current.cycle}: {len(pool.intersection(current.worn))}/{len(pool)} worn, "
-          f"{len(suggestions)} available.")
+    print(
+        f"Cycle {current.cycle}: {len(pool.intersection(current.worn))}/{len(pool)} worn, {len(suggestions)} available."
+    )
 
     while suggestions:
         candidate = suggestions.pop()
@@ -690,8 +692,7 @@ def recommend_tracked(
                 return False
             print("Enter y, s or b.")
 
-    print("You've seen every unworn outfit for this draw. "
-          "Select this location again to include skipped outfits.")
+    print("You've seen every unworn outfit for this draw. Select this location again to include skipped outfits.")
     return False
 
 
@@ -756,7 +757,10 @@ def main() -> int:
             continue
         if venue == "__reset__":
             target = choose_venue(for_reset=True)
-            if target is not None and input(f"Clear worn history for {target}? [y/N]: ").strip().lower() in {"y", "yes"}:
+            if target is not None and input(f"Clear worn history for {target}? [y/N]: ").strip().lower() in {
+                "y",
+                "yes",
+            }:
                 reset_venue(state, state_path, target)
             continue
         if venue == "__reset_all__":

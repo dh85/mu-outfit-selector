@@ -6,11 +6,7 @@ __pycache__/
 # Testing and tooling
 .pytest_cache/
 .ruff_cache/
-.pyright/
 .coverage
 .coverage.*
 htmlcov/
 coverage.xml
-
-# Application state
-.state/
