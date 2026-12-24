@@ -20,6 +20,13 @@ def path(tmp_path: Path) -> Path:
     return tmp_path / "new folder" / "state.json"
 
 
+@pytest.fixture
+def unreadable_path(path: Path) -> Path:
+    path.parent.mkdir()
+    path.write_text("[]", encoding="utf-8")
+    return path
+
+
 def test_venue_with_no_history_is_blank_and_reading_it_saves_nothing(path: Path) -> None:
     assert WornHistory(path).progress("Pub") == VenueProgress()
     assert not path.parent.exists()
@@ -104,11 +111,9 @@ def test_readable_or_missing_file_reports_no_problem(path: Path) -> None:
     assert WornHistory(path).unreadable is None
 
 
-def test_unreadable_file_that_cannot_be_backed_up_is_refused(path: Path) -> None:
-    path.parent.mkdir()
-    path.write_text("[]", encoding="utf-8")
-    with permissions(path.parent, 0o500), pytest.raises(CannotReadError):
-        WornHistory(path)
+def test_unreadable_file_that_cannot_be_backed_up_is_refused(unreadable_path: Path) -> None:
+    with permissions(unreadable_path.parent, 0o500), pytest.raises(CannotReadError):
+        WornHistory(unreadable_path)
 
 
 @pytest.mark.parametrize(
@@ -133,15 +138,50 @@ def test_file_that_becomes_unusable_later_is_left_alone(
     assert path.read_text(encoding="utf-8") == document
 
 
-def test_first_save_replaces_an_unreadable_file(path: Path) -> None:
-    path.parent.mkdir()
-    path.write_text("[]", encoding="utf-8")
-    history = WornHistory(path)
+def test_first_save_replaces_an_unreadable_file(unreadable_path: Path) -> None:
+    history = WornHistory(unreadable_path)
 
     history.record("Pub", PUB)
 
     assert history.unreadable is None
     assert history.progress("Pub") == PUB
+
+
+def test_unreadable_file_replaced_elsewhere_is_read_again(unreadable_path: Path) -> None:
+    history, elsewhere = WornHistory(unreadable_path), WornHistory(unreadable_path)
+
+    elsewhere.record("Pub", PUB)
+    assert history.progress("Pub") == PUB
+    assert history.unreadable is None
+
+    history.record("Club", CLUB)
+    assert elsewhere.progress("Pub") == PUB
+    assert elsewhere.progress("Club") == CLUB
+
+
+def test_newer_file_that_replaces_an_unreadable_one_is_left_alone(unreadable_path: Path) -> None:
+    history = WornHistory(unreadable_path)
+    newer = '{"schema_version": 2}'
+    unreadable_path.write_text(newer, encoding="utf-8")
+
+    for change in (lambda: history.record("Pub", PUB), history.clear):
+        with pytest.raises(NewerVersionError):
+            change()
+
+    assert unreadable_path.read_text(encoding="utf-8") == newer
+
+
+def test_file_that_becomes_unreadable_again_is_left_alone(unreadable_path: Path) -> None:
+    """Only the first unreadable file was backed up."""
+    history = WornHistory(unreadable_path)
+    WornHistory(unreadable_path).record("Pub", PUB)
+    assert history.progress("Pub") == PUB
+    unreadable_path.write_text("{bad", encoding="utf-8")
+
+    with pytest.raises(CannotReadError):
+        history.record("Pub", CLUB)
+
+    assert unreadable_path.read_text(encoding="utf-8") == "{bad"
 
 
 def test_file_from_a_newer_version_is_refused_and_left_alone(path: Path) -> None:

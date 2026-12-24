@@ -84,13 +84,15 @@ class WornHistory:
         self._save({})
 
     def _venues(self) -> dict[str, VenueProgress]:
-        # An unreadable file stays in place until the first save replaces it.
-        if self.unreadable:
-            return {}
         try:
-            return _read(self._path)
+            venues = _read(self._path)
         except DECODING_ERRORS as error:
+            # Already backed up, so it counts as empty until this window or another replaces it.
+            if self.unreadable:
+                return {}
             raise CannotReadError(self._path, str(error)) from error
+        self.unreadable = None
+        return venues
 
     def _save(self, venues: dict[str, VenueProgress]) -> None:
         try:
