@@ -19,20 +19,9 @@ changes = [
 ]
 
 [[harmless]]
-reason = "The app only checks whether these are set, so None, False and an empty string all mean no."
+reason = "json.dumps only checks whether ensure_ascii is set, so None and False both mean no."
 changes = [
-    ['self.venue = None', 'self.venue = ""'],
-    ['self.status = False', 'self.status = None'],
-    ['self.reset = None', 'self.reset = ""'],
-    ['self.reset_all = False', 'self.reset_all = None'],
     ['_ = temporary.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")', '_ = temporary.write_text(json.dumps(payload, indent=2, ensure_ascii=None) + "\n", encoding="utf-8")'],
-]
-
-[[harmless]]
-reason = "CliArgs already sets the same default path."
-changes = [
-    ['default=default_state_path(),', 'default=None,'],
-    ['default=default_state_path(),', ''],
 ]
 
 [[harmless]]

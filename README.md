@@ -82,7 +82,7 @@ You can use the app in more than one window. Outfits you mark worn in one are ke
 
 ## Changing the outfits
 
-Outfits are listed by venue in `VENUE_POOLS`, in `src/outfit_rotation/venues.py`.
+Outfits are listed by venue in `VENUE_POOLS`, in `src/outfit_rotation/outfits.py`.
 
 - **Add:** put the name under each venue it suits. It joins the current cycle as unworn, and is added to All automatically.
 - **Rename:** the new name counts as a new, unworn outfit.

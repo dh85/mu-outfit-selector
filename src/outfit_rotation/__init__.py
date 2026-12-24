@@ -1,3 +1,3 @@
-from outfit_rotation.outfit_rotation import main
+from outfit_rotation.cli import main
 
 __all__ = ["main"]
