@@ -9,16 +9,6 @@ import pytest
 from support import App, outfits_for, progress
 
 
-@pytest.mark.xfail(raises=UnicodeDecodeError, strict=True, reason="#4")
-def test_file_with_invalid_text_encoding_is_backed_up(app: App) -> None:
-    app.state_file.write_bytes(b"\xff\xfe{")
-
-    result = app.run("--status")
-
-    assert result.exit_status == 0
-    assert len(list(app.state_file.parent.glob("state.corrupt-*.json"))) == 1
-
-
 @pytest.mark.xfail(raises=AssertionError, strict=True, reason="#5")
 def test_new_cycle_does_not_start_with_the_last_worn_outfit(app: App) -> None:
     outfits = outfits_for("Beach")

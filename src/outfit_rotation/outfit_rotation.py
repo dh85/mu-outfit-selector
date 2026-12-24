@@ -525,7 +525,8 @@ def load_state(path: Path) -> RotationState:
     try:
         parsed = cast(object, json.loads(path.read_text(encoding="utf-8")))
         return _decode_state(parsed)
-    except (OSError, json.JSONDecodeError, TypeError) as error:
+    # ValueError covers text that isn't valid UTF-8, isn't JSON, or holds a number too long to read.
+    except (OSError, ValueError, TypeError) as error:
         timestamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
         backup = path.with_name(f"{path.stem}.corrupt-{timestamp}{path.suffix}")
         try:
