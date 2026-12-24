@@ -1,7 +1,7 @@
 """Suggesting outfits, marking them worn, and moving from one cycle to the next."""
 
 import pytest
-from support import DECEMBER, App, outfits_for, progress
+from support import DECEMBER, App, outfits_for, progress_through
 
 
 @pytest.mark.parametrize("answer", ["y", "Y", "yes", " YES ", ""])
@@ -47,8 +47,8 @@ def test_unrecognised_answer_asks_again_about_the_same_outfit(app: App) -> None:
 
 def test_skipping_everything_offers_each_unworn_outfit_once_and_saves_nothing(app: App) -> None:
     outfits = outfits_for("Beach")
-    worn, unworn = outfits[:4], outfits[4:]
-    app.save(Beach=progress(worn=worn, remaining=unworn))
+    unworn = outfits[4:]
+    app.save(Beach=progress_through(outfits, worn=outfits[:4]))
     before = app.saved
 
     result = app.run("--venue", "Beach", typed=["s"] * len(unworn))
@@ -60,7 +60,7 @@ def test_skipping_everything_offers_each_unworn_outfit_once_and_saves_nothing(ap
 
 def test_skipped_outfits_are_offered_again_next_time(app: App) -> None:
     outfits = outfits_for("Beach")
-    app.save(Beach=progress(worn=outfits[1:], remaining=outfits[:1]))
+    app.save(Beach=progress_through(outfits, worn=outfits[1:]))
 
     assert app.run("--venue", "Beach", typed=["s"]).suggestions == outfits[:1]
     assert app.run("--venue", "Beach", typed=["y"]).suggestions == outfits[:1]
@@ -86,21 +86,16 @@ def test_wearing_a_whole_cycle_never_repeats_an_outfit(app: App) -> None:
 
 def test_wearing_after_a_finished_cycle_starts_the_next_one(app: App) -> None:
     outfits = outfits_for("Beach")
-    app.save(Beach=progress(cycle=3, worn=outfits, remaining=[], last_worn=outfits[0]))
+    app.save(Beach=progress_through(outfits, worn=outfits, cycle=3, last_worn=outfits[0]))
 
     [suggested] = app.run("--venue", "Beach", typed=["y"]).suggestions
 
-    assert app.venues["Beach"] == progress(
-        cycle=4,
-        worn=[suggested],
-        remaining=[outfit for outfit in outfits if outfit != suggested],
-        last_worn=suggested,
-    )
+    assert app.venues["Beach"] == progress_through(outfits, worn=[suggested], cycle=4, last_worn=suggested)
 
 
 def test_new_cycle_offers_the_last_worn_outfit_after_all_the_others(app: App) -> None:
     outfits = outfits_for("Beach")
-    app.save(Beach=progress(worn=outfits, remaining=[], last_worn=outfits[3]))
+    app.save(Beach=progress_through(outfits, worn=outfits, last_worn=outfits[3]))
 
     # By chance alone, all 20 draws would end this way about once in 10^21 tries.
     for _ in range(20):
@@ -111,7 +106,7 @@ def test_new_cycle_offers_the_last_worn_outfit_after_all_the_others(app: App) ->
 
 def test_going_back_does_not_start_the_next_cycle(app: App) -> None:
     outfits = outfits_for("Beach")
-    app.save(Beach=progress(cycle=3, worn=outfits, remaining=[]))
+    app.save(Beach=progress_through(outfits, worn=outfits, cycle=3))
 
     # Within one session, looking at the next cycle and backing out must not count as starting it.
     result = app.run(typed=["Beach", "b", "Beach", "b", "s", "q"])
@@ -125,8 +120,8 @@ def test_going_back_does_not_start_the_next_cycle(app: App) -> None:
 def test_wearing_an_outfit_for_one_venue_leaves_it_unworn_everywhere_else(app: App) -> None:
     outfit = next(outfit for outfit in outfits_for("Beach") if outfit in outfits_for("The Lake"))
     everything = {venue: outfits_for(venue) for venue in ("All", "Beach", "The Lake")}
-    beach = [other for other in everything["Beach"] if other != outfit]
-    app.save(Beach=progress(worn=beach, remaining=[outfit]))
+    others = [other for other in everything["Beach"] if other != outfit]
+    app.save(Beach=progress_through(everything["Beach"], worn=others))
 
     app.run("--venue", "Beach", typed=["y"])
     after = app.run("--status", on=DECEMBER).progress

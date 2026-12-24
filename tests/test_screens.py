@@ -3,7 +3,7 @@
 from pathlib import Path
 
 import pytest
-from support import DECEMBER, App, outfits_for, permissions, progress
+from support import App, outfits_for, permissions, progress_through
 
 MENU = """
 Outfit Rotation
@@ -47,7 +47,7 @@ CONFIRM = "[Y] Mark worn / [S] Skip / [B] Back: "
 def last_two(app: App) -> list[str]:
     """Leave two Beach outfits unworn."""
     outfits = outfits_for("Beach")
-    app.save(Beach=progress(worn=outfits[2:], remaining=outfits[:2]))
+    app.save(Beach=progress_through(outfits, worn=outfits[2:]))
     return outfits
 
 
@@ -100,7 +100,7 @@ def test_skipping_everything(app: App, last_two: list[str]) -> None:
 
 def test_starting_the_next_cycle(app: App) -> None:
     outfits = outfits_for("Beach")
-    app.save(Beach=progress(cycle=1, worn=outfits, remaining=[]))
+    app.save(Beach=progress_through(outfits, worn=outfits))
 
     result = app.run("--venue", "Beach", typed=["b"])
 
@@ -164,10 +164,11 @@ def test_unreadable_state_file(app: App, document: str, reason: str) -> None:
 
     result = app.run("--reset-all")
 
-    backup = app.state_file.with_name(f"state.corrupt-{DECEMBER:%Y%m%d-%H%M%S}.json")
     assert result.errors == (
-        f"Warning: unreadable state was backed up to {backup}\nStarting with fresh state: {reason}\n"
+        f"Warning: unreadable state was backed up to {app.backup}\nStarting with fresh state: {reason}\n"
     )
+    assert app.backup.read_text(encoding="utf-8") == document
+    assert app.venues == {}
 
 
 def test_state_file_that_cannot_be_saved(tmp_path: Path) -> None:

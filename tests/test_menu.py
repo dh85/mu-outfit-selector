@@ -3,7 +3,7 @@
 import io
 
 import pytest
-from support import App, outfits_for, progress
+from support import App, outfits_for, progress, progress_through
 
 
 @pytest.fixture
@@ -11,8 +11,8 @@ def worn_app(app: App) -> App:
     """Beach and Rock each have one worn outfit, in cycle 5."""
     beach, rock = outfits_for("Beach"), outfits_for("Rock")
     app.save(
-        Beach=progress(cycle=5, worn=beach[:1], remaining=beach[1:], last_worn=beach[0]),
-        Rock=progress(cycle=5, worn=rock[:1], remaining=rock[1:], last_worn=rock[0]),
+        Beach=progress_through(beach, worn=beach[:1], cycle=5, last_worn=beach[0]),
+        Rock=progress_through(rock, worn=rock[:1], cycle=5, last_worn=rock[0]),
     )
     return app
 
@@ -65,7 +65,7 @@ def test_going_back_from_a_suggestion_returns_to_the_menu(app: App) -> None:
 
 def test_skipping_everything_returns_to_the_menu(app: App) -> None:
     outfits = outfits_for("Beach")
-    app.save(Beach=progress(worn=outfits[1:], remaining=outfits[:1]))
+    app.save(Beach=progress_through(outfits, worn=outfits[1:]))
 
     result = app.run(typed=["Beach", "s", "q"])
 
