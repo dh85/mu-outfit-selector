@@ -1,0 +1,17 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "uv",
+            "args": ["run", "--project", "${CLAUDE_PROJECT_DIR}", "python", "${CLAUDE_PROJECT_DIR}/.claude/hooks/check.py"],
+            "timeout": 300,
+            "statusMessage": "Running checks"
+          }
+        ]
+      }
+    ]
+  }
+}
