@@ -5,11 +5,11 @@ import sys
 from pathlib import Path
 
 import pytest
-from support import run_app
+from support import App
 
 
 def test_default_state_file_is_temporary(isolated_state: Path) -> None:
-    run_app("--reset-all")
+    App().run("--reset-all")
 
     assert isolated_state.exists()
 
@@ -17,7 +17,7 @@ def test_default_state_file_is_temporary(isolated_state: Path) -> None:
 def test_fallback_state_file_is_temporary(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.delenv("OUTFIT_STATE_FILE")
 
-    run_app("--reset-all")
+    App().run("--reset-all")
 
     assert len(list(tmp_path.rglob("state.json"))) == 1
 

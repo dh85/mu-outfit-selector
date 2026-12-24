@@ -9,12 +9,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from support import DECEMBER, App, outfits_for, permissions, progress
-
-
-def backup_of(app: App) -> Path:
-    """Where the app copies an unreadable file: beside it, named with the time in UTC."""
-    return app.state_file.with_name(f"state.corrupt-{DECEMBER:%Y%m%d-%H%M%S}.json")
+from support import App, outfits_for, permissions, progress, progress_through
 
 
 def test_file_format(app: App) -> None:
@@ -108,7 +103,7 @@ class TestOldChristmasVenue:
 
     def test_history_moves_to_the_new_name(self, app: App) -> None:
         outfits = outfits_for("Christmas Party")
-        old = progress(cycle=4, worn=outfits[:2], remaining=outfits[2:], last_worn=outfits[1])
+        old = progress_through(outfits, worn=outfits[:2], cycle=4, last_worn=outfits[1])
         app.save(Christmas=old)
 
         assert app.run("--status").progress["Christmas Party"].worn == 2
@@ -119,8 +114,8 @@ class TestOldChristmasVenue:
 
     def test_history_under_the_new_name_wins(self, app: App) -> None:
         outfits = outfits_for("Christmas Party")
-        new = progress(cycle=2, worn=outfits[:1], remaining=outfits[1:])
-        app.save(Christmas=progress(cycle=4, worn=outfits, remaining=[]), Christmas_Party=new)
+        new = progress_through(outfits, worn=outfits[:1], cycle=2)
+        app.save(Christmas=progress_through(outfits, worn=outfits, cycle=4), Christmas_Party=new)
 
         app.run("--reset", "Beach")
 
@@ -173,33 +168,16 @@ class TestRepair:
         assert app.venues["Beach"]["cycle"] == 1
 
 
-NOT_JSON = ["", "{bad", '{"venues": {']
-WRONG_SHAPE = [
-    "[]",
-    '{"venues": []}',
-    '{"venues": {"Beach": []}}',
-    '{"venues": {"Beach": {"cycle": "1"}}}',
-    '{"venues": {"Beach": {"cycle": 1.5}}}',
-    '{"venues": {"Beach": {"cycle": true}}}',
-    '{"venues": {"Beach": {"worn": "Tweed"}}}',
-    '{"venues": {"Beach": {"worn": [1]}}}',
-    '{"venues": {"Beach": {"remaining": {}}}}',
-    '{"venues": {"Beach": {"remaining": [null]}}}',
-    '{"venues": {"Beach": {"last_worn": 3}}}',
-    '{"schema_version": "1"}',
-    '{"schema_version": true}',
-]
-
-
-@pytest.mark.parametrize("document", NOT_JSON + WRONG_SHAPE)
+# tests/test_screens.py covers every kind of wrong shape.
+@pytest.mark.parametrize("document", ["", "{bad", '{"venues": {', "[]"])
 def test_unreadable_file_is_backed_up_and_replaced(app: App, document: str) -> None:
     app.write(document)
 
     result = app.run("--venue", "Beach", typed=["y"])
 
     assert result.exit_status == 0
-    assert str(backup_of(app)) in result.errors
-    assert backup_of(app).read_text(encoding="utf-8") == document
+    assert str(app.backup) in result.errors
+    assert app.backup.read_text(encoding="utf-8") == document
     assert app.venues.keys() == {"Beach"}
 
 
@@ -214,8 +192,8 @@ def test_file_with_invalid_text_encoding_is_backed_up_and_replaced(app: App, con
     result = app.run("--venue", "Beach", typed=["y"])
 
     assert result.exit_status == 0
-    assert str(backup_of(app)) in result.errors
-    assert backup_of(app).read_bytes() == content
+    assert str(app.backup) in result.errors
+    assert app.backup.read_bytes() == content
     assert app.venues.keys() == {"Beach"}
 
 
@@ -225,7 +203,7 @@ def test_backups_are_named_in_utc(app: App) -> None:
 
     app.run("--status")
 
-    assert backup_of(app).exists()
+    assert app.backup.exists()
 
 
 def test_file_with_a_number_too_long_to_read_is_backed_up_and_replaced(app: App) -> None:
@@ -235,7 +213,7 @@ def test_file_with_a_number_too_long_to_read_is_backed_up_and_replaced(app: App)
     result = app.run("--reset-all")
 
     assert result.exit_status == 0
-    assert backup_of(app).read_text(encoding="utf-8") == document
+    assert app.backup.read_text(encoding="utf-8") == document
     assert app.venues == {}
 
 
@@ -301,7 +279,7 @@ def test_file_from_a_newer_version_is_not_mistaken_for_an_unreadable_one(app: Ap
 
     assert result.exit_status == 1
     assert app.state_file.read_text(encoding="utf-8") == newer
-    assert not backup_of(app).exists()
+    assert not app.backup.exists()
 
 
 class OtherWindow(io.StringIO):

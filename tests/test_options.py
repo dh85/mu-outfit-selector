@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from support import App, outfits_for, progress, run_app
+from support import App, outfits_for, progress_through
 
 
 @pytest.mark.parametrize("name", ["The Lake", "the lake", "THE LAKE"])
@@ -40,7 +40,7 @@ def test_status_of_a_new_user_counts_every_outfit_as_unworn(app: App) -> None:
 
 def test_status_reports_saved_progress(app: App) -> None:
     outfits = outfits_for("Beach")
-    app.save(Beach=progress(cycle=7, worn=outfits[:5], remaining=outfits[5:]))
+    app.save(Beach=progress_through(outfits, worn=outfits[:5], cycle=7))
 
     beach = app.run("--status").progress["Beach"]
 
@@ -49,13 +49,13 @@ def test_status_reports_saved_progress(app: App) -> None:
 
 def test_reset_clears_one_venue_and_keeps_its_cycle_number(app: App) -> None:
     beach, rock = outfits_for("Beach"), outfits_for("Rock")
-    untouched = progress(cycle=2, worn=rock[:3], remaining=rock[3:], last_worn=rock[2])
-    app.save(Beach=progress(cycle=7, worn=beach, remaining=[], last_worn=beach[0]), Rock=untouched)
+    untouched = progress_through(rock, worn=rock[:3], cycle=2, last_worn=rock[2])
+    app.save(Beach=progress_through(beach, worn=beach, cycle=7, last_worn=beach[0]), Rock=untouched)
 
     result = app.run("--reset", "beach")
 
     assert result.exit_status == 0
-    assert app.venues == {"Beach": progress(cycle=7, worn=[], remaining=beach), "Rock": untouched}
+    assert app.venues == {"Beach": progress_through(beach, worn=[], cycle=7), "Rock": untouched}
 
 
 def test_reset_of_an_unused_venue_starts_at_cycle_one(app: App) -> None:
@@ -73,7 +73,7 @@ def test_reset_lists_outfits_alphabetically_ignoring_capitals(app: App) -> None:
 
 def test_reset_all_clears_every_venue(app: App) -> None:
     beach, rock = outfits_for("Beach"), outfits_for("Rock")
-    app.save(Beach=progress(cycle=7, worn=beach, remaining=[]), Rock=progress(cycle=2, worn=rock, remaining=[]))
+    app.save(Beach=progress_through(beach, worn=beach, cycle=7), Rock=progress_through(rock, worn=rock, cycle=2))
 
     result = app.run("--reset-all")
 
@@ -96,7 +96,7 @@ ACTIONS = [["--status"], ["--venue", "Rock"], ["--reset", "Beach"], ["--reset-al
 @pytest.mark.parametrize(("first", "second"), list(itertools.permutations(ACTIONS, 2)))
 def test_only_one_action_is_allowed_at_a_time(app: App, first: list[str], second: list[str]) -> None:
     outfits = outfits_for("Beach")
-    app.save(Beach=progress(worn=outfits[:1], remaining=outfits[1:]))
+    app.save(Beach=progress_through(outfits, worn=outfits[:1]))
     before = app.saved
 
     result = app.run(*first, *second)
@@ -116,40 +116,40 @@ class TestStateFileLocation:
     def test_linux_and_macos_use_the_state_folder(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
         monkeypatch.setattr(sys, "platform", "linux")
         monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "xdg"))
-        run_app("--reset-all")
+        App().run("--reset-all")
 
         assert (tmp_path / "xdg/outfit-rotation/state.json").is_file()
 
     def test_linux_and_macos_default(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
         monkeypatch.setattr(sys, "platform", "linux")
         monkeypatch.delenv("XDG_STATE_HOME")
-        run_app("--reset-all")
+        App().run("--reset-all")
 
         assert (tmp_path / ".local/state/outfit-rotation/state.json").is_file()
 
     def test_windows_uses_local_app_data(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
         monkeypatch.setattr(sys, "platform", "win32")
         monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
-        run_app("--reset-all")
+        App().run("--reset-all")
 
         assert (tmp_path / "local/outfit-rotation/state.json").is_file()
 
     def test_windows_default(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
         monkeypatch.setattr(sys, "platform", "win32")
         monkeypatch.delenv("LOCALAPPDATA")
-        run_app("--reset-all")
+        App().run("--reset-all")
 
         assert (tmp_path / "AppData/Local/outfit-rotation/state.json").is_file()
 
     def test_environment_variable_overrides_the_default(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
         monkeypatch.setenv("OUTFIT_STATE_FILE", "~/mine.json")
-        run_app("--reset-all")
+        App().run("--reset-all")
 
         assert (tmp_path / "mine.json").is_file()
 
     def test_option_overrides_the_environment_variable(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
         monkeypatch.setenv("OUTFIT_STATE_FILE", str(tmp_path / "variable.json"))
-        run_app("--state-file", "~/option.json", "--reset-all")
+        App().run("--state-file", "~/option.json", "--reset-all")
 
         assert (tmp_path / "option.json").is_file()
         assert not (tmp_path / "variable.json").exists()
