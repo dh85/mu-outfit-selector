@@ -12,413 +12,12 @@ from __future__ import annotations
 import argparse
 import sys
 from datetime import date
+from enum import Enum, auto
 from pathlib import Path
 
 from outfit_rotation.history import CannotReadError, CannotSaveError, NewerVersionError, WornHistory, default_state_path
 from outfit_rotation.rotation import Rotation
-
-VENUE_POOLS: dict[str, set[str]] = {
-    "Sin Club": {
-        "Acid Backbeat",
-        "Aftershow Wine",
-        "Alley Cat Riot",
-        "Aubergine Hour",
-        "Backstage Bordeaux",
-        "Backstage Denim",
-        "Black Widow",
-        "Blackout Cut",
-        "Blackthorn Serenade",
-        "Blue Note",
-        "Blush & Vinyl",
-        "Bookshop Noir",
-        "Bordeaux Interlude",
-        "Brass Knuckle Swing",
-        "Bronze Bullet Vixen",
-        "Burgundy Rebellion",
-        "Campus Authority",
-        "Cathedral Noir",
-        "Cherry Pit Stop",
-        "Cinnamon Sunday",
-        "Citrus Cabaret",
-        "Cobalt Headliner",
-        "Cocoa Skyline",
-        "Copper After Dark",
-        "Cranberry Kiss",
-        "Crimson Cabaret",
-        "Crimson Corset Riot",
-        "Cyan Aftershock",
-        "Cyber Lagoon",
-        "Cyber Rave",
-        "Cyber Siren",
-        "Dark Amethyst",
-        "Diamond Temptation",
-        "Disco Inferno",
-        "Dust Bourbon",
-        "Electric Boardroom",
-        "Emerald Voltage",
-        "Espresso & Oat",
-        "Feedback Flannel",
-        "Garage Darling",
-        "Gilded Noir",
-        "Gingham Tide",
-        "Grungy Pop",
-        "Harbour Pinstripe",
-        "Heartbreak Hoodie",
-        "Hostile Takeover",
-        "Hotwire Pink",
-        "Houndstooth Poise",
-        "Ink Apricot",
-        "Ivory Avenue",
-        "Ivory Nocturne",
-        "Ivory Riot",
-        "Leopard After Midnight",
-        "Marigold Garage",
-        "Merlot Boardroom",
-        "Midnight Bloom",
-        "Midnight Check",
-        "Midnight Gold Riot",
-        "Midnight Mischief",
-        "Midnight Pepper",
-        "Midnight Pinstripe",
-        "Monochrome Heartbreaker",
-        "Monochrome Martini",
-        "Moonflower",
-        "Moss Melody",
-        "Mulled Wine Vinyl",
-        "Nashville After Midnight",
-        "Neon Static",
-        "Onyx Eclipse",
-        "Oxblood Hex",
-        "Oxford After Hours",
-        "Petrol Motion",
-        "Petrol Noir",
-        "Pink Noise",
-        "Pistachio Rebellion",
-        "Redline Enforcer",
-        "Rosewood Lounge",
-        "Royal Elegance",
-        "Sapphire After Dark",
-        "Scarlet Authority",
-        "Sundown Stereo",
-        "Velvet Vendetta",
-        "Velvet Verdict",
-        "Violet Riot",
-    },
-    "Rock": {
-        "Acid Backbeat",
-        "Aftershow Wine",
-        "Alley Cat Riot",
-        "Backstage Bordeaux",
-        "Backstage Denim",
-        "Black Widow",
-        "Blackout Cut",
-        "Blackthorn Serenade",
-        "Blush & Vinyl",
-        "Bookshop Noir",
-        "Bordeaux Interlude",
-        "Brass Knuckle Swing",
-        "Bronze Bullet Vixen",
-        "Burgundy Rebellion",
-        "Campus Authority",
-        "Cathedral Noir",
-        "Cherry Pit Stop",
-        "Citrus Cabaret",
-        "Cobalt Headliner",
-        "Copper After Dark",
-        "Cranberry Kiss",
-        "Crimson Cabaret",
-        "Crimson Corset Riot",
-        "Cyan Aftershock",
-        "Dark Amethyst",
-        "Dust Bourbon",
-        "Emerald Voltage",
-        "Espresso & Oat",
-        "Feedback Flannel",
-        "Garage Darling",
-        "Gilded Noir",
-        "Grungy Pop",
-        "Heartbreak Hoodie",
-        "Hostile Takeover",
-        "Hotwire Pink",
-        "Houndstooth Poise",
-        "Ivory Avenue",
-        "Ivory Nocturne",
-        "Ivory Riot",
-        "Leopard After Midnight",
-        "Marigold Garage",
-        "Merlot Boardroom",
-        "Midnight Bloom",
-        "Midnight Check",
-        "Midnight Gold Riot",
-        "Midnight Mischief",
-        "Midnight Pepper",
-        "Midnight Pinstripe",
-        "Monochrome Heartbreaker",
-        "Monochrome Martini",
-        "Moonflower",
-        "Moss Melody",
-        "Nashville After Midnight",
-        "Neon Static",
-        "Onyx Eclipse",
-        "Oxblood Hex",
-        "Oxford After Hours",
-        "Petrol Motion",
-        "Petrol Noir",
-        "Pink Noise",
-        "Pistachio Rebellion",
-        "Redline Enforcer",
-        "Riviera Ink",
-        "Rosewood Lounge",
-        "Sapphire After Dark",
-        "Scarlet Authority",
-        "Sundown Stereo",
-        "Velvet Vendetta",
-        "Velvet Verdict",
-        "Violet Riot",
-    },
-    "Blues": {
-        "Aftershow Wine",
-        "Aubergine Hour",
-        "Backstage Bordeaux",
-        "Backstage Denim",
-        "Blackthorn Serenade",
-        "Blue Note",
-        "Blush & Vinyl",
-        "Bookshop Noir",
-        "Bordeaux Interlude",
-        "Brass Knuckle Swing",
-        "Campus Authority",
-        "Cinnamon Sunday",
-        "Citrus Cabaret",
-        "Cocoa Skyline",
-        "Copper After Dark",
-        "Cranberry Kiss",
-        "Crimson Corset Riot",
-        "Crimson Weekend",
-        "Dark Amethyst",
-        "Diamond Temptation",
-        "Disco Inferno",
-        "Dust Bourbon",
-        "Electric Boardroom",
-        "Emerald Voltage",
-        "Espresso & Oat",
-        "Feedback Flannel",
-        "Gilded Noir",
-        "Heartbreak Hoodie",
-        "Hostile Takeover",
-        "Hotwire Pink",
-        "Houndstooth Poise",
-        "Ink Apricot",
-        "Ivory Avenue",
-        "Ivory Nocturne",
-        "Ivory Riot",
-        "Leopard After Midnight",
-        "Merlot Boardroom",
-        "Midnight Bloom",
-        "Midnight Gold Riot",
-        "Midnight Pepper",
-        "Midnight Pinstripe",
-        "Monochrome Heartbreaker",
-        "Monochrome Martini",
-        "Moonflower",
-        "Moss Melody",
-        "Mulled Wine Vinyl",
-        "Nashville After Midnight",
-        "Onyx Eclipse",
-        "Oxblood Hex",
-        "Oxford After Hours",
-        "Petrol Motion",
-        "Petrol Noir",
-        "Pistachio Rebellion",
-        "Riviera Ink",
-        "Rosewood Lounge",
-        "Royal Elegance",
-        "Scarlet Authority",
-        "Sunday Vinyl",
-        "Sundown Stereo",
-        "Velvet Verdict",
-    },
-    "Peaches & Cream": {
-        "Acid Backbeat",
-        "Aftershow Wine",
-        "Alley Cat Riot",
-        "Aubergine Hour",
-        "Azure Aperitivo",
-        "Backstage Bordeaux",
-        "Backstage Denim",
-        "Black Widow",
-        "Blackout Cut",
-        "Blackthorn Serenade",
-        "Blue Note",
-        "Blush & Vinyl",
-        "Bookshop Noir",
-        "Bordeaux Interlude",
-        "Brass Knuckle Swing",
-        "Bronze Bullet Vixen",
-        "Burgundy Rebellion",
-        "Campus Authority",
-        "Cherry Pit Stop",
-        "Cinnamon Sunday",
-        "Citrus Cabaret",
-        "Cobalt Headliner",
-        "Cocoa Skyline",
-        "Copper After Dark",
-        "Cranberry Kiss",
-        "Crimson Corset Riot",
-        "Crimson Weekend",
-        "Cyan Aftershock",
-        "Disco Inferno",
-        "Dust Bourbon",
-        "Electric Boardroom",
-        "Emerald Escape",
-        "Emerald Voltage",
-        "Espresso & Oat",
-        "Garage Darling",
-        "Gilded Noir",
-        "Gingham Tide",
-        "Grungy Pop",
-        "Harbour Pinstripe",
-        "Heartbreak Hoodie",
-        "Hostile Takeover",
-        "Hotwire Pink",
-        "Houndstooth Poise",
-        "Ink Apricot",
-        "Ivory Avenue",
-        "Ivory Riot",
-        "Leopard After Midnight",
-        "Marigold Garage",
-        "Merlot Boardroom",
-        "Midnight Bloom",
-        "Midnight Check",
-        "Midnight Gold Riot",
-        "Midnight Pepper",
-        "Midnight Pinstripe",
-        "Monochrome Heartbreaker",
-        "Monochrome Martini",
-        "Moonflower",
-        "Moss Melody",
-        "Mulled Wine Vinyl",
-        "Nashville After Midnight",
-        "Neon Static",
-        "Oxford After Hours",
-        "Palm Springs Ivory",
-        "Petrol Motion",
-        "Petrol Noir",
-        "Pink Noise",
-        "Pistachio Rebellion",
-        "Riviera Ink",
-        "Rosewood Lounge",
-        "Sapphire After Dark",
-        "Scarlet Authority",
-        "Sundown Stereo",
-        "Velvet Verdict",
-        "Violet Riot",
-    },
-    "The Lake": {
-        "Aftershow Wine",
-        "Aubergine Hour",
-        "Azure Aperitivo",
-        "Blue Note",
-        "Blush & Vinyl",
-        "Bookshop Noir",
-        "Bordeaux Interlude",
-        "Campus Authority",
-        "Cherry Pit Stop",
-        "Cinnamon Sunday",
-        "Citrus Cabaret",
-        "Cocoa Skyline",
-        "Copper After Dark",
-        "Cranberry Kiss",
-        "Crimson Weekend",
-        "Diamond Temptation",
-        "Dust Bourbon",
-        "Emerald Voltage",
-        "Espresso & Oat",
-        "Harbour Pinstripe",
-        "Heartbreak Hoodie",
-        "Houndstooth Poise",
-        "Ivory Avenue",
-        "Leopard After Midnight",
-        "Merlot Boardroom",
-        "Midnight Bloom",
-        "Midnight Gold Riot",
-        "Midnight Pepper",
-        "Midnight Pinstripe",
-        "Monochrome Heartbreaker",
-        "Monochrome Martini",
-        "Moonflower",
-        "Moss Melody",
-        "Mulled Wine Vinyl",
-        "Nashville After Midnight",
-        "Onyx Eclipse",
-        "Oxblood Hex",
-        "Oxford After Hours",
-        "Petrol Motion",
-        "Petrol Noir",
-        "Pistachio Rebellion",
-        "Riviera Ink",
-        "Rosewood Lounge",
-        "Royal Elegance",
-        "Scarlet Authority",
-        "Sunday Vinyl",
-        "Sundown Stereo",
-        "Velvet Verdict",
-    },
-    "Beach": {
-        "Azure Aperitivo",
-        "Cherry Pit Stop",
-        "Cocoa Skyline",
-        "Emerald Escape",
-        "Garage Darling",
-        "Gingham Tide",
-        "Harbour Pinstripe",
-        "Midnight Pepper",
-        "Neon Static",
-        "Palm Springs Ivory",
-        "Riviera Ink",
-        "Sundown Stereo",
-    },
-    "Sex Club": {
-        "Acid Backbeat",
-        "Backstage Bordeaux",
-        "Blackout Cut",
-        "Bordeaux Interlude",
-        "Brass Knuckle Swing",
-        "Bronze Bullet Vixen",
-        "Cranberry Kiss",
-        "Crimson Cabaret",
-        "Cyber Lagoon",
-        "Cyber Rave",
-        "Cyber Siren",
-        "Dark Amethyst",
-        "Diamond Temptation",
-        "Grungy Pop",
-        "Midnight Mischief",
-        "Midnight Pepper",
-        "Petrol Noir",
-    },
-    "Christmas Party": {
-        "Aftershow Wine",
-        "Aubergine Hour",
-        "Bordeaux Interlude",
-        "Cranberry Kiss",
-        "Crimson Weekend",
-        "Diamond Temptation",
-        "Gilded Noir",
-        "Ivory Nocturne",
-        "Midnight Pepper",
-        "Mulled Wine Vinyl",
-        "Naughty Nordic",
-        "Royal Elegance",
-        "Santa Babe",
-        "Velvet Verdict",
-    },
-}
-
-# Derive the master wardrobe so an outfit cannot appear twice.
-VENUE_POOLS["All"] = set().union(*VENUE_POOLS.values())
-
-SEASONAL_OUTFITS: set[str] = {"Naughty Nordic", "Santa Babe"}
+from outfit_rotation.venues import VENUES, Venue
 
 
 class CliArgs(argparse.Namespace):
@@ -439,14 +38,6 @@ class CliArgs(argparse.Namespace):
         self.state_file = default_state_path()
 
 
-def eligible_pool(venue: str) -> set[str]:
-    """Apply seasonal availability without removing saved outfit history."""
-    pool = VENUE_POOLS[venue]
-    if venue != "Christmas Party" and date.today().month != 12:
-        return pool - SEASONAL_OUTFITS
-    return pool.copy()
-
-
 def open_history(path: Path) -> WornHistory:
     """Read the state file, telling the user if it had to be replaced."""
     history = WornHistory(path)
@@ -456,17 +47,25 @@ def open_history(path: Path) -> WornHistory:
     return history
 
 
-def rotation_for(history: WornHistory, venue: str) -> Rotation:
-    return Rotation(history.progress(venue), outfits=VENUE_POOLS[venue], in_season=eligible_pool(venue))
+def rotation_for(history: WornHistory, venue: Venue) -> Rotation:
+    return venue.rotation(history.progress(venue.name), on=date.today())
 
 
-def choose_venue(*, for_reset: bool = False) -> str | None:
-    names = list(VENUE_POOLS)
+class MenuAction(Enum):
+    """Something the menu offers besides choosing a venue."""
+
+    STATUS = auto()
+    RESET_ONE = auto()
+    RESET_ALL = auto()
+
+
+def choose_venue(*, for_reset: bool = False) -> Venue | MenuAction | None:
+    venues = list(VENUES)
     title = "Reset a location" if for_reset else "Outfit Rotation"
     print(f"\n{title}")
     print("=" * len(title))
-    for number, name in enumerate(names, start=1):
-        print(f"{number:>2}. {name}")
+    for number, venue in enumerate(venues, start=1):
+        print(f"{number:>2}. {venue.name}")
     if for_reset:
         print(" b. Back")
     else:
@@ -482,44 +81,42 @@ def choose_venue(*, for_reset: bool = False) -> str | None:
             return None
         if not for_reset:
             if answer in {"s", "status"}:
-                return "__status__"
+                return MenuAction.STATUS
             if answer == "r":
-                return "__reset__"
+                return MenuAction.RESET_ONE
             if answer == "a":
-                return "__reset_all__"
-        if answer.isascii() and answer.isdigit() and 1 <= int(answer) <= len(names):
-            return names[int(answer) - 1]
-        exact = next((name for name in names if name.lower() == answer), None)
-        if exact:
-            return exact
+                return MenuAction.RESET_ALL
+        if answer.isascii() and answer.isdigit() and 1 <= int(answer) <= len(venues):
+            return venues[int(answer) - 1]
+        if named := VENUES.find(answer):
+            return named
         print("Enter a listed number, venue name or menu letter.")
 
 
-def resolve_venue(value: str) -> str:
-    exact = next((name for name in VENUE_POOLS if name.lower() == value.lower()), None)
-    if exact:
-        return exact
-    valid = ", ".join(VENUE_POOLS)
+def resolve_venue(value: str) -> Venue:
+    if venue := VENUES.find(value):
+        return venue
+    valid = ", ".join(venue.name for venue in VENUES)
     raise SystemExit(f"Unknown venue: {value!r}\nValid venues: {valid}")
 
 
 def show_status(history: WornHistory) -> None:
     print("\nRotation status")
     print("=" * 15)
-    for venue in VENUE_POOLS:
+    for venue in VENUES:
         status = rotation_for(history, venue).status
         print(
-            f"{venue:<18} cycle {status.cycle:<3} "
+            f"{venue.name:<18} cycle {status.cycle:<3} "
             + f"worn {status.worn:>2}/{status.total:<2}  "
             + f"remaining {status.remaining:>2}"
         )
 
 
-def suggest_outfit(history: WornHistory, venue: str) -> bool:
+def suggest_outfit(history: WornHistory, venue: Venue) -> bool:
     """Suggest outfits until one is worn. Return whether one was."""
     draw = rotation_for(history, venue).draw()
-    print(f"\n{venue}")
-    print("-" * len(venue))
+    print(f"\n{venue.name}")
+    print("-" * len(venue.name))
     if draw.starts_new_cycle:
         print(f"Previous cycle complete. Drawing from cycle {draw.status.cycle}.")
     print(f"Cycle {draw.status.cycle}: {draw.status.worn}/{draw.status.total} worn, {draw.status.remaining} available.")
@@ -530,7 +127,7 @@ def suggest_outfit(history: WornHistory, venue: str) -> bool:
             answer = input("[Y] Mark worn / [S] Skip / [B] Back: ").strip().lower()
             if answer in {"", "y", "yes"}:
                 rotation = draw.wear(outfit, latest=rotation_for(history, venue))
-                history.record(venue, rotation.saved)
+                history.record(venue.name, rotation.saved)
                 print(f"Marked {outfit} as worn.")
                 if rotation.status.remaining:
                     print(f"{rotation.status.remaining} outfits remain in this cycle.")
@@ -547,9 +144,9 @@ def suggest_outfit(history: WornHistory, venue: str) -> bool:
     return False
 
 
-def reset_venue(history: WornHistory, venue: str) -> None:
-    history.record(venue, rotation_for(history, venue).reset().saved)
-    print(f"Reset {venue}. All outfits for this location are available.")
+def reset_venue(history: WornHistory, venue: Venue) -> None:
+    history.record(venue.name, rotation_for(history, venue).reset().saved)
+    print(f"Reset {venue.name}. All outfits for this location are available.")
 
 
 def reset_all_locations(history: WornHistory) -> None:
@@ -620,18 +217,17 @@ def run() -> int:
         venue = choose_venue()
         if venue is None:
             return 0
-        if venue == "__status__":
+        if venue is MenuAction.STATUS:
             show_status(history)
             continue
-        if venue == "__reset__":
+        if venue is MenuAction.RESET_ONE:
             target = choose_venue(for_reset=True)
-            if target is not None and input(f"Clear worn history for {target}? [y/N]: ").strip().lower() in {
-                "y",
-                "yes",
-            }:
-                reset_venue(history, target)
+            if isinstance(target, Venue):
+                answer = input(f"Clear worn history for {target.name}? [y/N]: ")
+                if answer.strip().lower() in {"y", "yes"}:
+                    reset_venue(history, target)
             continue
-        if venue == "__reset_all__":
+        if venue is MenuAction.RESET_ALL:
             if input("Clear worn history for every location? [y/N]: ").strip().lower() in {"y", "yes"}:
                 reset_all_locations(history)
             continue
