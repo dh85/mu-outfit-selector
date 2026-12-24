@@ -1,23 +1,25 @@
+"""Tests must never touch the user's real state file."""
+
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
-
-from outfit_rotation.outfit_rotation import default_state_path
+from support import run_app
 
 
 def test_default_state_file_is_temporary(isolated_state: Path) -> None:
-    assert default_state_path() == isolated_state
+    run_app("--reset-all")
+
+    assert isolated_state.exists()
 
 
 def test_fallback_state_file_is_temporary(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.delenv("OUTFIT_STATE_FILE")
-    assert default_state_path().is_relative_to(tmp_path)
 
-    monkeypatch.delenv("XDG_STATE_HOME")
-    monkeypatch.delenv("LOCALAPPDATA")
-    assert default_state_path().is_relative_to(tmp_path)
+    run_app("--reset-all")
+
+    assert len(list(tmp_path.rglob("state.json"))) == 1
 
 
 def test_child_process_writes_to_temporary_state_file(isolated_state: Path) -> None:

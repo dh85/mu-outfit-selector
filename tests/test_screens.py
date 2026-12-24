@@ -1,7 +1,7 @@
 """The exact text of every screen. Change wording here, and only here."""
 
 import pytest
-from support import NOVEMBER, App, progress
+from support import DECEMBER, App, outfits_for, progress
 
 MENU = """
 Outfit Rotation
@@ -44,7 +44,7 @@ CONFIRM = "[Y] Mark worn / [S] Skip / [B] Back: "
 @pytest.fixture
 def last_two(app: App) -> list[str]:
     """Leave two Beach outfits unworn."""
-    outfits = app.outfits("Beach")
+    outfits = outfits_for("Beach")
     app.save(Beach=progress(worn=outfits[2:], remaining=outfits[:2]))
     return outfits
 
@@ -97,7 +97,7 @@ def test_skipping_everything(app: App, last_two: list[str]) -> None:
 
 
 def test_starting_the_next_cycle(app: App) -> None:
-    outfits = app.outfits("Beach")
+    outfits = outfits_for("Beach")
     app.save(Beach=progress(cycle=1, worn=outfits, remaining=[]))
 
     result = app.run("--venue", "Beach", typed=["b"])
@@ -139,20 +139,36 @@ def test_unknown_venue(app: App) -> None:
     )
 
 
-def test_unreadable_state_file(app: App) -> None:
-    assert app.state_file is not None
-    app.state_file.write_text("[]", encoding="utf-8")
+@pytest.mark.parametrize(
+    ("document", "reason"),
+    [
+        ("[]", "state must be an object"),
+        ('{"venues": []}', "venues must be an object"),
+        ('{"venues": {"Beach": []}}', "state for Beach must be an object"),
+        ('{"venues": {"Beach": {"cycle": "1"}}}', "cycle for Beach must be an integer"),
+        ('{"venues": {"Beach": {"cycle": 1.5}}}', "cycle for Beach must be an integer"),
+        ('{"venues": {"Beach": {"cycle": true}}}', "cycle for Beach must be an integer"),
+        ('{"venues": {"Beach": {"worn": "Tweed"}}}', "worn for Beach must be a list"),
+        ('{"venues": {"Beach": {"worn": [1]}}}', "worn for Beach must contain only strings"),
+        ('{"venues": {"Beach": {"remaining": {}}}}', "remaining for Beach must be a list"),
+        ('{"venues": {"Beach": {"remaining": [null]}}}', "remaining for Beach must contain only strings"),
+        ('{"venues": {"Beach": {"last_worn": 3}}}', "last_worn for Beach must be a string or null"),
+        ('{"schema_version": "1"}', "schema_version must be an integer"),
+        ('{"schema_version": true}', "schema_version must be an integer"),
+    ],
+)
+def test_unreadable_state_file(app: App, document: str, reason: str) -> None:
+    app.write(document)
 
     result = app.run("--reset-all")
 
-    backup = app.state_file.with_name(f"state.corrupt-{NOVEMBER:%Y%m%d-%H%M%S}.json")
+    backup = app.state_file.with_name(f"state.corrupt-{DECEMBER:%Y%m%d-%H%M%S}.json")
     assert result.errors == (
-        f"Warning: unreadable state was backed up to {backup}\nStarting with fresh state: state must be an object\n"
+        f"Warning: unreadable state was backed up to {backup}\nStarting with fresh state: {reason}\n"
     )
 
 
 def test_unreadable_state_file_that_cannot_be_backed_up(app: App) -> None:
-    assert app.state_file is not None
     app.state_file.mkdir()
 
     first, second = app.run("--status").errors.splitlines()

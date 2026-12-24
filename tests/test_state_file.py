@@ -1,10 +1,19 @@
 """Reading, repairing and writing the state file."""
 
 import json
+import os
+import resource
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
-from support import App, progress
+from support import DECEMBER, App, outfits_for, progress
+
+
+def backup_of(app: App) -> Path:
+    """Where the app copies an unreadable file: beside it, named with the time in UTC."""
+    return app.state_file.with_name(f"state.corrupt-{DECEMBER:%Y%m%d-%H%M%S}.json")
 
 
 def test_file_format(app: App) -> None:
@@ -15,8 +24,7 @@ def test_file_format(app: App) -> None:
     app.run("--reset", "Beach")
     outfits = app.venues["Beach"]["remaining"]
 
-    assert app.state_file is not None
-    listed = ",\n".join(f"        {json.dumps(outfit)}" for outfit in outfits)
+    listed = ",\n".join(f"        {json.dumps(outfit, ensure_ascii=False)}" for outfit in outfits)
     assert app.state_file.read_text(encoding="utf-8") == (
         '{\n  "schema_version": 1,\n  "venues": {\n'
         '    "Pub": {\n      "cycle": 2,\n      "remaining": [],\n      "worn": [\n        "Café Noir"\n      ],\n'
@@ -51,10 +59,28 @@ def test_saving_leaves_only_the_state_file(tmp_path: Path) -> None:
     assert [file.name for file in (tmp_path / "folder").iterdir()] == ["state.json"]
 
 
+def test_history_survives_a_save_that_fails_part_way(app: App) -> None:
+    """As when the disk fills up. The state file must never be left half written."""
+    app.save(Pub=progress(worn=[f"Outfit {number}" for number in range(1000)], remaining=[]))
+    before = app.state_file.read_bytes()
+    # Coverage can't save its own results under the file size limit.
+    environment = {name: value for name, value in os.environ.items() if not name.startswith("COV")}
+
+    failed = subprocess.run(
+        [sys.executable, "-B", "-m", "outfit_rotation", "--reset", "Beach"],
+        env=environment,
+        capture_output=True,
+        check=False,
+        preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_FSIZE, (4096, 4096)),
+    )
+
+    assert failed.returncode != 0
+    assert app.state_file.read_bytes() == before
+
+
 @pytest.mark.parametrize("document", ["{}", '{"venues": {}}', '{"venues": {"Beach": {}}}', '{"schema_version": 1}'])
 def test_missing_fields_get_defaults(app: App, document: str) -> None:
-    assert app.state_file is not None
-    app.state_file.write_text(document, encoding="utf-8")
+    app.write(document)
 
     result = app.run("--status")
     app.run("--venue", "Beach", typed=["y"])
@@ -80,7 +106,7 @@ class TestOldChristmasVenue:
     """ "Christmas" was renamed to "Christmas Party"."""
 
     def test_history_moves_to_the_new_name(self, app: App) -> None:
-        outfits = app.outfits("Christmas Party")
+        outfits = outfits_for("Christmas Party")
         old = progress(cycle=4, worn=outfits[:2], remaining=outfits[2:], last_worn=outfits[1])
         app.save(Christmas=old)
 
@@ -91,7 +117,7 @@ class TestOldChristmasVenue:
         assert "Christmas" not in app.venues
 
     def test_history_under_the_new_name_wins(self, app: App) -> None:
-        outfits = app.outfits("Christmas Party")
+        outfits = outfits_for("Christmas Party")
         new = progress(cycle=2, worn=outfits[:1], remaining=outfits[1:])
         app.save(Christmas=progress(cycle=4, worn=outfits, remaining=[]), Christmas_Party=new)
 
@@ -105,7 +131,7 @@ class TestRepair:
     """The saved lists are brought into line with the venue's outfits."""
 
     def test_outfits_added_to_a_venue_join_the_current_cycle(self, app: App) -> None:
-        first, second, third, *new = app.outfits("Beach")
+        first, second, third, *new = outfits_for("Beach")
         app.save(Beach=progress(cycle=3, worn=[first], remaining=[third, second]))
 
         result = app.run("--venue", "Beach", typed=["y"])
@@ -118,7 +144,7 @@ class TestRepair:
         assert beach["remaining"] == [outfit for outfit in [third, second, *new] if outfit != suggested]
 
     def test_outfits_removed_from_a_venue_are_forgotten(self, app: App) -> None:
-        outfits = app.outfits("Beach")
+        outfits = outfits_for("Beach")
         app.save(Beach=progress(worn=["Gone", *outfits[:2]], remaining=["Also Gone", *outfits[2:]]))
 
         status = app.run("--status").progress["Beach"]
@@ -129,7 +155,7 @@ class TestRepair:
         assert "Also Gone" not in app.venues["Beach"]["remaining"]
 
     def test_duplicates_are_removed_and_worn_wins_over_remaining(self, app: App) -> None:
-        a, b, c, *rest = app.outfits("Beach")
+        a, b, c, *rest = outfits_for("Beach")
         app.save(Beach=progress(worn=[b, a, b], remaining=[a, c, c, *rest, c]))
 
         [suggested] = app.run("--venue", "Beach", typed=["y"]).suggestions
@@ -146,66 +172,50 @@ class TestRepair:
         assert app.venues["Beach"]["cycle"] == 1
 
 
-UNREADABLE = {
-    "[]": "state must be an object",
-    '{"venues": []}': "venues must be an object",
-    '{"venues": {"Beach": []}}': "state for Beach must be an object",
-    '{"venues": {"Beach": {"cycle": "1"}}}': "cycle for Beach must be an integer",
-    '{"venues": {"Beach": {"cycle": 1.5}}}': "cycle for Beach must be an integer",
-    '{"venues": {"Beach": {"cycle": true}}}': "cycle for Beach must be an integer",
-    '{"venues": {"Beach": {"worn": "Tweed"}}}': "worn for Beach must be a list",
-    '{"venues": {"Beach": {"worn": [1]}}}': "worn for Beach must contain only strings",
-    '{"venues": {"Beach": {"remaining": {}}}}': "remaining for Beach must be a list",
-    '{"venues": {"Beach": {"remaining": [null]}}}': "remaining for Beach must contain only strings",
-    '{"venues": {"Beach": {"last_worn": 3}}}': "last_worn for Beach must be a string or null",
-    '{"schema_version": "1"}': "schema_version must be an integer",
-    '{"schema_version": true}': "schema_version must be an integer",
-}
+NOT_JSON = ["", "{bad", '{"venues": {']
+WRONG_SHAPE = [
+    "[]",
+    '{"venues": []}',
+    '{"venues": {"Beach": []}}',
+    '{"venues": {"Beach": {"cycle": "1"}}}',
+    '{"venues": {"Beach": {"cycle": 1.5}}}',
+    '{"venues": {"Beach": {"cycle": true}}}',
+    '{"venues": {"Beach": {"worn": "Tweed"}}}',
+    '{"venues": {"Beach": {"worn": [1]}}}',
+    '{"venues": {"Beach": {"remaining": {}}}}',
+    '{"venues": {"Beach": {"remaining": [null]}}}',
+    '{"venues": {"Beach": {"last_worn": 3}}}',
+    '{"schema_version": "1"}',
+    '{"schema_version": true}',
+]
 
 
-@pytest.mark.parametrize(("document", "reason"), UNREADABLE.items())
-def test_unreadable_file_is_backed_up_and_replaced(app: App, document: str, reason: str) -> None:
-    assert app.state_file is not None
-    app.state_file.write_text(document, encoding="utf-8")
+@pytest.mark.parametrize("document", NOT_JSON + WRONG_SHAPE)
+def test_unreadable_file_is_backed_up_and_replaced(app: App, document: str) -> None:
+    app.write(document)
 
     result = app.run("--venue", "Beach", typed=["y"])
 
-    backup = app.state_file.with_name("state.corrupt-20261105-123015.json")
     assert result.exit_status == 0
-    assert str(backup) in result.errors
-    assert result.errors.endswith(f"Starting with fresh state: {reason}\n")
-    assert backup.read_text(encoding="utf-8") == document
+    assert str(backup_of(app)) in result.errors
+    assert backup_of(app).read_text(encoding="utf-8") == document
     assert app.venues.keys() == {"Beach"}
-
-
-@pytest.mark.parametrize("document", ["", "{bad", '{"venues": {'])
-def test_file_that_is_not_json_is_backed_up(app: App, document: str) -> None:
-    assert app.state_file is not None
-    app.state_file.write_text(document, encoding="utf-8")
-
-    result = app.run("--status")
-
-    backup = app.state_file.with_name("state.corrupt-20261105-123015.json")
-    assert result.exit_status == 0
-    assert backup.read_text(encoding="utf-8") == document
 
 
 @pytest.mark.usefixtures("tokyo")
 def test_backups_are_named_in_utc(app: App) -> None:
-    assert app.state_file is not None
-    app.state_file.write_text("{bad", encoding="utf-8")
+    app.write("{bad")
 
     app.run("--status")
 
-    assert app.state_file.with_name("state.corrupt-20261105-123015.json").exists()
+    assert backup_of(app).exists()
 
 
 def test_file_that_cannot_be_read_or_backed_up_still_starts_the_app(app: App) -> None:
-    assert app.state_file is not None
     app.state_file.mkdir()
 
     result = app.run("--status")
 
     assert result.exit_status == 0
-    assert "could not be backed up" in result.errors
+    assert result.errors
     assert {venue.worn for venue in result.progress.values()} == {0}

@@ -1,13 +1,13 @@
 """Moving around the menus."""
 
 import pytest
-from support import App, progress
+from support import App, outfits_for, progress
 
 
 @pytest.fixture
 def worn_app(app: App) -> App:
     """Beach and Rock each have one worn outfit, in cycle 5."""
-    beach, rock = app.outfits("Beach"), app.outfits("Rock")
+    beach, rock = outfits_for("Beach"), outfits_for("Rock")
     app.save(
         Beach=progress(cycle=5, worn=beach[:1], remaining=beach[1:], last_worn=beach[0]),
         Rock=progress(cycle=5, worn=rock[:1], remaining=rock[1:], last_worn=rock[0]),
@@ -43,7 +43,8 @@ def test_unrecognised_choice_asks_again(app: App, answer: str) -> None:
     result = app.run(typed=[answer, "q"])
 
     assert result.suggestions == []
-    assert result.output.count("Enter a listed number") == 1
+    # It asks again without showing the whole menu again.
+    assert result.output.count("Sin Club") == 1
 
 
 def test_wearing_an_outfit_closes_the_app(app: App) -> None:
@@ -61,7 +62,7 @@ def test_going_back_from_a_suggestion_returns_to_the_menu(app: App) -> None:
 
 
 def test_skipping_everything_returns_to_the_menu(app: App) -> None:
-    outfits = app.outfits("Beach")
+    outfits = outfits_for("Beach")
     app.save(Beach=progress(worn=outfits[1:], remaining=outfits[:1]))
 
     result = app.run(typed=["Beach", "s", "q"])

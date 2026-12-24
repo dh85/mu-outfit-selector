@@ -6,12 +6,11 @@ Each test fails today, and starts to fail the suite once its bug is fixed. Remov
 import io
 
 import pytest
-from support import App, progress
+from support import App, outfits_for, progress
 
 
 @pytest.mark.xfail(raises=UnicodeDecodeError, strict=True, reason="#4")
 def test_file_with_invalid_text_encoding_is_backed_up(app: App) -> None:
-    assert app.state_file is not None
     app.state_file.write_bytes(b"\xff\xfe{")
 
     result = app.run("--status")
@@ -22,7 +21,7 @@ def test_file_with_invalid_text_encoding_is_backed_up(app: App) -> None:
 
 @pytest.mark.xfail(raises=AssertionError, strict=True, reason="#5")
 def test_new_cycle_does_not_start_with_the_last_worn_outfit(app: App) -> None:
-    outfits = app.outfits("Beach")
+    outfits = outfits_for("Beach")
     app.save(Beach=progress(worn=outfits, remaining=[], last_worn=outfits[0]))
 
     # The chance of 300 draws from 12 outfits missing the bug is about 1 in 10^11.
@@ -34,7 +33,7 @@ def test_new_cycle_does_not_start_with_the_last_worn_outfit(app: App) -> None:
 @pytest.mark.xfail(raises=AssertionError, strict=True, reason="#6")
 @pytest.mark.parametrize("reset", [["--reset", "Beach"], ["--reset-all"]])
 def test_reset_is_not_ignored_when_combined_with_status(app: App, reset: list[str]) -> None:
-    outfits = app.outfits("Beach")
+    outfits = outfits_for("Beach")
     app.save(Beach=progress(worn=outfits[:1], remaining=outfits[1:]))
 
     result = app.run("--status", *reset)
@@ -65,7 +64,7 @@ class Ended(io.StringIO):
 @pytest.mark.parametrize("options", [[], ["--venue", "Beach"]], ids=["menu", "suggestion"])
 @pytest.mark.parametrize("keyboard", [Ended, Interrupted], ids=["Ctrl-D", "Ctrl-C"])
 def test_leaving_from_the_keyboard_is_not_an_error(app: App, options: list[str], keyboard: type[io.StringIO]) -> None:
-    app.outfits("Beach")
+    app.run("--reset", "Beach")
     before = app.saved
 
     try:
@@ -78,9 +77,8 @@ def test_leaving_from_the_keyboard_is_not_an_error(app: App, options: list[str],
 
 @pytest.mark.xfail(raises=AssertionError, strict=True, reason="#8")
 def test_file_from_a_newer_version_is_not_overwritten(app: App) -> None:
-    assert app.state_file is not None
     newer = '{"schema_version": 99, "venues": {}, "wishlist": []}'
-    app.state_file.write_text(newer, encoding="utf-8")
+    app.write(newer)
 
     app.run("--reset", "Beach")
 

@@ -5,6 +5,7 @@ import io
 import json
 import re
 import sys
+import tempfile
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -48,51 +49,67 @@ class Result:
         }
 
 
-class App:
-    """The app with its own state file, or with the default one if none is given."""
+def run_app(
+    *options: str,
+    typed: list[str] | None = None,
+    on: datetime = DECEMBER,
+    keyboard: io.StringIO | None = None,
+) -> Result:
+    """Run once. Fails if the app asks for more answers than were typed, or leaves some unread.
 
-    def __init__(self, state_file: Path | None = None) -> None:
+    The default date is in December, when every outfit is in season.
+    Pass a keyboard in place of typed answers to control how input behaves.
+    """
+    answers = keyboard or io.StringIO("".join(f"{answer}\n" for answer in typed or []))
+    output, errors = io.StringIO(), io.StringIO()
+    with (
+        # A timestamp, because a date with a time zone would also change the user's time zone.
+        time_machine.travel(on.timestamp(), tick=False),
+        patch.object(sys, "argv", ["outfit-rotation", *options]),
+        patch.object(sys, "stdin", answers),
+        contextlib.redirect_stdout(output),
+        contextlib.redirect_stderr(errors),
+    ):
+        try:
+            # As when installed: no status means success.
+            exit_status = main() or 0
+        except SystemExit as stop:
+            # Python prints a text status to stderr and exits with 1.
+            if isinstance(stop.code, str):
+                print(stop.code, file=sys.stderr)
+                exit_status = 1
+            else:
+                exit_status = stop.code or 0
+    if exit_status == 0:
+        assert answers.read() == "", "the app finished without reading every answer"
+    return Result(exit_status, output.getvalue(), errors.getvalue())
+
+
+def outfits_for(venue: str) -> list[str]:
+    """Every outfit for a venue, in or out of season, as the app lists them in a new state file."""
+    with tempfile.TemporaryDirectory() as folder:
+        app = App(Path(folder) / "state.json")
+        app.run("--reset", venue)
+        return app.venues[venue]["remaining"]
+
+
+class App:
+    """The app with its own state file."""
+
+    def __init__(self, state_file: Path) -> None:
         self.state_file = state_file
 
     def run(
         self,
         *options: str,
         typed: list[str] | None = None,
-        on: datetime = NOVEMBER,
+        on: datetime = DECEMBER,
         keyboard: io.StringIO | None = None,
     ) -> Result:
-        """Run once. Fails if the app asks for more answers than were typed, or leaves some unread.
-
-        Pass a keyboard in place of typed answers to control how input behaves.
-        """
-        location = [] if self.state_file is None else ["--state-file", str(self.state_file)]
-        answers = keyboard or io.StringIO("".join(f"{answer}\n" for answer in typed or []))
-        output, errors = io.StringIO(), io.StringIO()
-        with (
-            # A timestamp, because a date with a time zone would also change the user's time zone.
-            time_machine.travel(on.timestamp(), tick=False),
-            patch.object(sys, "argv", ["outfit-rotation", *location, *options]),
-            patch.object(sys, "stdin", answers),
-            contextlib.redirect_stdout(output),
-            contextlib.redirect_stderr(errors),
-        ):
-            try:
-                # As when installed: no status means success.
-                exit_status = main() or 0
-            except SystemExit as stop:
-                # Python prints a text status to stderr and exits with 1.
-                if isinstance(stop.code, str):
-                    print(stop.code, file=sys.stderr)
-                    exit_status = 1
-                else:
-                    exit_status = stop.code or 0
-        if exit_status == 0:
-            assert answers.read() == "", "the app finished without reading every answer"
-        return Result(exit_status, output.getvalue(), errors.getvalue())
+        return run_app("--state-file", str(self.state_file), *options, typed=typed, on=on, keyboard=keyboard)
 
     @property
     def saved(self) -> Any:
-        assert self.state_file is not None
         return json.loads(self.state_file.read_text(encoding="utf-8"))
 
     @property
@@ -101,14 +118,12 @@ class App:
 
     def save(self, **venues: object) -> None:
         """Write a state file, using underscores for spaces in venue names."""
-        assert self.state_file is not None
         named = {venue.replace("_", " "): progress for venue, progress in venues.items()}
-        self.state_file.write_text(json.dumps({"schema_version": 1, "venues": named}), encoding="utf-8")
+        self.write(json.dumps({"schema_version": 1, "venues": named}))
 
-    def outfits(self, venue: str) -> list[str]:
-        """Every outfit for a venue, in or out of season. Resets that venue."""
-        self.run("--reset", venue)
-        return self.venues[venue]["remaining"]
+    def write(self, text: str) -> None:
+        """Replace the state file with any text, valid or not."""
+        self.state_file.write_text(text, encoding="utf-8")
 
 
 def progress(

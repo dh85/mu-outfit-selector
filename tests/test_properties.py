@@ -8,7 +8,7 @@ from pathlib import Path
 
 from hypothesis import given, settings
 from hypothesis import strategies as st
-from support import App, progress
+from support import App, outfits_for, progress
 
 VENUES = ("Beach", "Christmas Party")
 
@@ -29,7 +29,7 @@ def new_app() -> Generator[App]:
 @settings(deadline=None)
 def test_no_outfit_repeats_within_a_cycle(steps: list[tuple[str, str]]) -> None:
     with new_app() as app:
-        pools = {venue: set(app.outfits(venue)) for venue in VENUES}
+        pools = {venue: set(outfits_for(venue)) for venue in VENUES}
         app.run("--reset-all")
         worn: dict[str, list[str]] = {venue: [] for venue in VENUES}
         cycles = dict.fromkeys(VENUES, 1)
@@ -67,7 +67,7 @@ def test_no_outfit_repeats_within_a_cycle(steps: list[tuple[str, str]]) -> None:
 @settings(deadline=None)
 def test_any_saved_lists_are_repaired_without_losing_worn_outfits(data: st.DataObject) -> None:
     with new_app() as app:
-        pool = app.outfits("Beach")
+        pool = outfits_for("Beach")
         names = st.lists(st.one_of(st.sampled_from(pool), st.text(max_size=5)), max_size=30)
         saved_worn, saved_remaining = data.draw(names), data.draw(names)
         already_worn = {name for name in saved_worn if name in pool}
@@ -102,9 +102,8 @@ JSON = st.recursive(
 @settings(deadline=None)
 def test_any_json_file_either_loads_or_is_backed_up(document: object) -> None:
     with new_app() as app:
-        assert app.state_file is not None
         original = json.dumps(document)
-        app.state_file.write_text(original, encoding="utf-8")
+        app.write(original)
 
         result = app.run("--venue", "Rock", typed=["y"])
 
