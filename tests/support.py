@@ -6,7 +6,7 @@ import json
 import re
 import sys
 import tempfile
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -53,7 +53,11 @@ class Result:
 class TypedAnswers(io.StringIO):
     """A keyboard that fails the test if the app asks for more answers than were typed."""
 
+    before_answering: Callable[[], None] | None = None
+
     def readline(self, size: int = -1, /) -> str:
+        if self.before_answering:
+            self.before_answering()
         line = super().readline(size)
         assert line, "the app asked for another answer"
         return line
@@ -63,23 +67,28 @@ def run_app(
     *options: str,
     typed: list[str] | None = None,
     on: datetime = DECEMBER,
+    answered_on: datetime | None = None,
     keyboard: io.StringIO | None = None,
 ) -> Result:
     """Run once. Fails if the app asks for more answers than were typed, or leaves some unread.
 
     The default date is in December, when every outfit is in season.
+    Pass answered_on if time passes before the user types an answer.
     Pass a keyboard in place of typed answers to control how input behaves.
     """
-    answers = keyboard or TypedAnswers("".join(f"{answer}\n" for answer in typed or []))
+    typed_answers = TypedAnswers("".join(f"{answer}\n" for answer in typed or []))
+    answers = keyboard or typed_answers
     output, errors = io.StringIO(), io.StringIO()
     with (
         # A timestamp, because a date with a time zone would also change the user's time zone.
-        time_machine.travel(on.timestamp(), tick=False),
+        time_machine.travel(on.timestamp(), tick=False) as clock,
         patch.object(sys, "argv", ["outfit-rotation", *options]),
         patch.object(sys, "stdin", answers),
         contextlib.redirect_stdout(output),
         contextlib.redirect_stderr(errors),
     ):
+        if answered_on:
+            typed_answers.before_answering = lambda: clock.move_to(answered_on.timestamp())
         try:
             # As when installed: no status means success.
             exit_status = main() or 0
@@ -125,9 +134,18 @@ class App:
         *options: str,
         typed: list[str] | None = None,
         on: datetime = DECEMBER,
+        answered_on: datetime | None = None,
         keyboard: io.StringIO | None = None,
     ) -> Result:
-        return run_app("--state-file", str(self.state_file), *options, typed=typed, on=on, keyboard=keyboard)
+        return run_app(
+            "--state-file",
+            str(self.state_file),
+            *options,
+            typed=typed,
+            on=on,
+            answered_on=answered_on,
+            keyboard=keyboard,
+        )
 
     @property
     def saved(self) -> Any:

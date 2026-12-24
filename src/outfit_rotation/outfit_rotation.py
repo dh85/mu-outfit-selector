@@ -84,7 +84,7 @@ def suggest_outfit(history: WornHistory, venue: Venue) -> bool:
         while True:
             answer = input("[Y] Mark worn / [S] Skip / [B] Back: ").strip().lower()
             if answer in {"", "y", "yes"}:
-                rotation = draw.wear(outfit, latest=rotation_for(history, venue))
+                rotation = draw.wear(outfit, latest=history.progress(venue.name))
                 history.record(venue.name, rotation.saved)
                 print(f"Marked {outfit} as worn.")
                 if rotation.status.remaining:
