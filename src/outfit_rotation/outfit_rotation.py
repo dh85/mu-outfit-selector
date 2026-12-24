@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Choose a random outfit from each venue's independent no-repeat cycle.
 Every venue, including All, picks randomly from its remaining outfits.
 Skip to draw another unworn outfit from the same venue. Only confirmed outfits
@@ -473,10 +472,8 @@ def default_state_path() -> Path:
 def _object_dict(value: object, label: str) -> dict[str, object]:
     if not isinstance(value, dict):
         raise TypeError(f"{label} must be an object")
-    untyped = cast(dict[object, object], value)
-    if not all(isinstance(key, str) for key in untyped):  # pragma: no cover - JSON keys are always strings (#9)
-        raise TypeError(f"{label} must contain only string keys")
-    return cast(dict[str, object], untyped)
+    # JSON object keys are always strings.
+    return cast(dict[str, object], value)
 
 
 def _string_list(value: object, label: str) -> list[str]:
@@ -651,9 +648,6 @@ def show_status(state: RotationState) -> None:
 
 def recommend_tracked(state: RotationState, path: Path, venue: str) -> bool:
     pool = eligible_pool(venue)
-    if not pool:  # pragma: no cover - every venue has outfits all year (#9)
-        print(f"No outfits configured for {venue}.")
-        return False
     current = venue_state(state, venue)
     print(f"\n{venue}")
     print("-" * len(venue))
@@ -784,7 +778,3 @@ def run() -> int:
             continue
         if recommend_tracked(state, state_path, venue):
             return 0
-
-
-if __name__ == "__main__":  # pragma: no cover - duplicates __main__.py (#9)
-    raise SystemExit(main())
