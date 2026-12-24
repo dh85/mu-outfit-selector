@@ -103,12 +103,13 @@ Tests run in parallel and in random order, each with its own temporary history f
 
 Tests marked as expected failures in `tests/test_known_bugs.py` describe known bugs, each with its GitHub issue number.
 
-Mutation tests make small deliberate mistakes in the code and list any that the tests don't notice. They take about a minute:
+Mutation tests make small deliberate mistakes in the code and fail if the tests don't notice one. They take about a minute, and GitHub runs them on pull requests that change code or tests:
 
 ```sh
-uv run mutmut run
-uv run mutmut results
+mise run mutants    # or: uv run python scripts/mutants.py
 ```
+
+Mistakes that make no difference are listed, with reasons, in `tests/harmless_mutants.toml`. The run also fails if an entry there is no longer needed.
 
 To try the app without touching your own history:
 

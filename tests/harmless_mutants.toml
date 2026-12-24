@@ -1,0 +1,60 @@
+# Changes mutmut makes to the app that no test can or should catch, each with the reason.
+# An entry is the code before and after the change. Check that the reason still holds before adding or keeping one.
+
+[[harmless]]
+reason = "Type hints for the type checker. cast() does nothing when the app runs."
+changes = [
+    ['return cast(dict[str, object], value)', 'return cast(None, value)'],
+    ['values = cast(list[object], value)', 'values = cast(None, value)'],
+    ['return cast(list[str], values)', 'return cast(None, values)'],
+    ['parsed = cast(object, json.loads(path.read_text(encoding="utf-8")))', 'parsed = cast(None, json.loads(path.read_text(encoding="utf-8")))'],
+]
+
+[[harmless]]
+reason = "UTF-8 is Python's default from 3.15, and its name ignores capitals."
+changes = [
+    ['parsed = cast(object, json.loads(path.read_text(encoding="utf-8")))', 'parsed = cast(object, json.loads(path.read_text(encoding=None)))'],
+    ['parsed = cast(object, json.loads(path.read_text(encoding="utf-8")))', 'parsed = cast(object, json.loads(path.read_text(encoding="UTF-8")))'],
+    ['_ = temporary.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")', '_ = temporary.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding=None)'],
+    ['_ = temporary.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")', '_ = temporary.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", )'],
+    ['_ = temporary.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")', '_ = temporary.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="UTF-8")'],
+]
+
+[[harmless]]
+reason = "The app only checks whether these are set, so None, False and an empty string all mean no."
+changes = [
+    ['self.venue = None', 'self.venue = ""'],
+    ['self.status = False', 'self.status = None'],
+    ['self.reset = None', 'self.reset = ""'],
+    ['self.reset_all = False', 'self.reset_all = None'],
+    ['_ = temporary.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")', '_ = temporary.write_text(json.dumps(payload, indent=2, ensure_ascii=None) + "\n", encoding="utf-8")'],
+]
+
+[[harmless]]
+reason = "CliArgs already sets the same default path."
+changes = [
+    ['default=default_state_path(),', 'default=None,'],
+    ['default=default_state_path(),', ''],
+]
+
+[[harmless]]
+reason = "The temporary file is gone once saving finishes, so its name doesn't matter."
+changes = [
+    ['temporary = path.with_suffix(path.suffix + ".tmp")', 'temporary = path.with_suffix(path.suffix + "XX.tmpXX")'],
+    ['temporary = path.with_suffix(path.suffix + ".tmp")', 'temporary = path.with_suffix(path.suffix + ".TMP")'],
+]
+
+[[harmless]]
+reason = "Every outfit name today sorts the same way with or without ignoring capitals. A new name could change that."
+changes = [
+    ['return sorted(outfits, key=str.casefold)', 'return sorted(outfits, key=None)'],
+    ['return sorted(outfits, key=str.casefold)', 'return sorted(outfits, )'],
+    ['additions = sorted(pool - known, key=str.casefold)', 'additions = sorted(pool - known, key=None)'],
+    ['additions = sorted(pool - known, key=str.casefold)', 'additions = sorted(pool - known, )'],
+]
+
+[[harmless]]
+reason = "Only matters for a file from a newer version. Remove this when fixing #8."
+changes = [
+    ['return RotationState(schema_version=schema_value, venues=venues)', 'return RotationState(venues=venues)'],
+]

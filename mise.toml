@@ -3,3 +3,7 @@ python = "3.15"
 uv = "0.14.0"
 claude = "latest"
 gh = "latest"
+
+[tasks.mutants]
+description = "Run every mutation test from a clean start"
+run = "uv run python scripts/mutants.py"
