@@ -41,10 +41,12 @@ class Draw:
         """Return the rotation with this outfit worn, starting the new cycle if this draw comes from one.
 
         Pass the latest rotation if it may have changed since this draw, to keep what has been worn since.
+        The season stays as it was for this draw, even if the latest rotation is from after midnight.
         """
         if outfit not in self.outfits:
             raise ValueError(f"{outfit!r} is not in this draw")
-        return (latest or self._rotation)._with_worn(outfit, self.status.cycle)
+        current = self._rotation._with_saved(latest.saved) if latest else self._rotation
+        return current._with_worn(outfit, self.status.cycle)
 
 
 class Rotation:
