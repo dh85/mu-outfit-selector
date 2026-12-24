@@ -27,6 +27,9 @@ A venue's unworn, available outfits in the random order they'll be suggested. In
 **Worn**:
 Confirmed by the user for one venue in its current cycle. Being suggested doesn't make an outfit worn.
 
+**Worn history**:
+Everything remembered between uses: each venue's cycle, which outfits are worn in it and which was worn last.
+
 **Skip**:
 To pass over a suggested outfit, leaving it unworn and still available in the current cycle.
 

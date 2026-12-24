@@ -10,16 +10,12 @@ but remain available through Christmas Party.
 from __future__ import annotations
 
 import argparse
-import json
-import os
-import shutil
 import sys
-from dataclasses import dataclass, field
-from datetime import UTC, date, datetime
+from datetime import date
 from pathlib import Path
-from typing import cast
 
-from outfit_rotation.rotation import Rotation, VenueProgress
+from outfit_rotation.history import NewerVersionError, WornHistory, default_state_path
+from outfit_rotation.rotation import Rotation
 
 VENUE_POOLS: dict[str, set[str]] = {
     "Sin Club": {
@@ -423,12 +419,6 @@ VENUE_POOLS: dict[str, set[str]] = {
 VENUE_POOLS["All"] = set().union(*VENUE_POOLS.values())
 
 SEASONAL_OUTFITS: set[str] = {"Naughty Nordic", "Santa Babe"}
-SCHEMA_VERSION = 1
-
-
-@dataclass
-class WornHistory:
-    venues: dict[str, VenueProgress] = field(default_factory=dict)
 
 
 class CliArgs(argparse.Namespace):
@@ -449,113 +439,6 @@ class CliArgs(argparse.Namespace):
         self.state_file = default_state_path()
 
 
-def default_state_path() -> Path:
-    """Return an OS-appropriate persistent state path."""
-    override = os.environ.get("OUTFIT_STATE_FILE")
-    if override:
-        return Path(override).expanduser()
-    if sys.platform == "win32":
-        base = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData/Local"))
-    else:
-        base = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local" / "state"))
-    return base / "outfit-rotation" / "state.json"
-
-
-def _object_dict(value: object, label: str) -> dict[str, object]:
-    if not isinstance(value, dict):
-        raise TypeError(f"{label} must be an object")
-    # JSON object keys are always strings.
-    return cast(dict[str, object], value)
-
-
-def _strings(value: object, label: str) -> tuple[str, ...]:
-    if not isinstance(value, list):
-        raise TypeError(f"{label} must be a list")
-    values = cast(list[object], value)
-    if not all(isinstance(item, str) for item in values):
-        raise TypeError(f"{label} must contain only strings")
-    return tuple(cast(list[str], values))
-
-
-def _decode_progress(value: object, venue: str) -> VenueProgress:
-    data = _object_dict(value, f"state for {venue}")
-    cycle_value = data.get("cycle", 1)
-    if isinstance(cycle_value, bool) or not isinstance(cycle_value, int):
-        raise TypeError(f"cycle for {venue} must be an integer")
-    last_worn_value = data.get("last_worn")
-    if last_worn_value is not None and not isinstance(last_worn_value, str):
-        raise TypeError(f"last_worn for {venue} must be a string or null")
-    return VenueProgress(
-        cycle=max(1, cycle_value),
-        remaining=_strings(data.get("remaining", []), f"remaining for {venue}"),
-        worn=_strings(data.get("worn", []), f"worn for {venue}"),
-        last_worn=last_worn_value,
-    )
-
-
-def _decode_schema_version(data: dict[str, object]) -> int:
-    version = data.get("schema_version", SCHEMA_VERSION)
-    if isinstance(version, bool) or not isinstance(version, int):
-        raise TypeError("schema_version must be an integer")
-    return version
-
-
-def _decode_state(data: dict[str, object]) -> WornHistory:
-    venues_value = data.get("venues", {})
-    venues_data = _object_dict(venues_value, "venues")
-    venues = {venue: _decode_progress(progress, venue) for venue, progress in venues_data.items()}
-    # Carry the old Christmas rotation into the renamed category.
-    legacy_christmas = venues.pop("Christmas", None)
-    if legacy_christmas is not None:
-        _ = venues.setdefault("Christmas Party", legacy_christmas)
-    return WornHistory(venues=venues)
-
-
-def load_state(path: Path) -> WornHistory:
-    if not path.exists():
-        return WornHistory()
-    try:
-        parsed = cast(object, json.loads(path.read_text(encoding="utf-8")))
-        data = _object_dict(parsed, "state")
-        # Checked first, because a newer format may not decode and would be mistaken for a corrupt file.
-        if _decode_schema_version(data) > SCHEMA_VERSION:
-            raise SystemExit(
-                f"This history file was saved by a newer version of the app: {path}\n"
-                + "It hasn't been changed. Update the app to use it."
-            )
-        return _decode_state(data)
-    # ValueError covers text that isn't valid UTF-8, isn't JSON, or holds a number too long to read.
-    except (OSError, ValueError, TypeError) as error:
-        timestamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
-        backup = path.with_name(f"{path.stem}.corrupt-{timestamp}{path.suffix}")
-        try:
-            _ = shutil.copy2(path, backup)
-            print(f"Warning: unreadable state was backed up to {backup}", file=sys.stderr)
-        except OSError:
-            print("Warning: state is unreadable and could not be backed up.", file=sys.stderr)
-        print(f"Starting with fresh state: {error}", file=sys.stderr)
-        return WornHistory()
-
-
-def save_state(path: Path, history: WornHistory) -> None:
-    venues: dict[str, object] = {}
-    for venue, progress in history.venues.items():
-        venues[venue] = {
-            "cycle": progress.cycle,
-            "remaining": progress.remaining,
-            "worn": progress.worn,
-            "last_worn": progress.last_worn,
-        }
-    payload: dict[str, object] = {
-        "schema_version": SCHEMA_VERSION,
-        "venues": venues,
-    }
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_suffix(path.suffix + ".tmp")
-    _ = temporary.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    _ = temporary.replace(path)
-
-
 def eligible_pool(venue: str) -> set[str]:
     """Apply seasonal availability without removing saved outfit history."""
     pool = VENUE_POOLS[venue]
@@ -564,9 +447,26 @@ def eligible_pool(venue: str) -> set[str]:
     return pool.copy()
 
 
+def open_history(path: Path) -> WornHistory:
+    """Read the state file, telling the user about any problem with it."""
+    try:
+        history = WornHistory(path)
+    except NewerVersionError:
+        raise SystemExit(
+            f"This history file was saved by a newer version of the app: {path}\n"
+            + "It hasn't been changed. Update the app to use it."
+        ) from None
+    if problem := history.unreadable:
+        if problem.backup:
+            print(f"Warning: unreadable state was backed up to {problem.backup}", file=sys.stderr)
+        else:
+            print("Warning: state is unreadable and could not be backed up.", file=sys.stderr)
+        print(f"Starting with fresh state: {problem.reason}", file=sys.stderr)
+    return history
+
+
 def rotation_for(history: WornHistory, venue: str) -> Rotation:
-    saved = history.venues.get(venue, VenueProgress())
-    return Rotation(saved, outfits=VENUE_POOLS[venue], in_season=eligible_pool(venue))
+    return Rotation(history.progress(venue), outfits=VENUE_POOLS[venue], in_season=eligible_pool(venue))
 
 
 def choose_venue(*, for_reset: bool = False) -> str | None:
@@ -624,7 +524,7 @@ def show_status(history: WornHistory) -> None:
         )
 
 
-def suggest_outfit(history: WornHistory, path: Path, venue: str) -> bool:
+def suggest_outfit(history: WornHistory, venue: str) -> bool:
     """Suggest outfits until one is worn. Return whether one was."""
     draw = rotation_for(history, venue).draw()
     print(f"\n{venue}")
@@ -639,8 +539,7 @@ def suggest_outfit(history: WornHistory, path: Path, venue: str) -> bool:
             answer = input("[Y] Mark worn / [S] Skip / [B] Back: ").strip().lower()
             if answer in {"", "y", "yes"}:
                 rotation = draw.wear(outfit)
-                history.venues[venue] = rotation.saved
-                save_state(path, history)
+                history.record(venue, rotation.saved)
                 print(f"Marked {outfit} as worn.")
                 if rotation.status.remaining:
                     print(f"{rotation.status.remaining} outfits remain in this cycle.")
@@ -657,15 +556,13 @@ def suggest_outfit(history: WornHistory, path: Path, venue: str) -> bool:
     return False
 
 
-def reset_venue(history: WornHistory, path: Path, venue: str) -> None:
-    history.venues[venue] = rotation_for(history, venue).reset().saved
-    save_state(path, history)
+def reset_venue(history: WornHistory, venue: str) -> None:
+    history.record(venue, rotation_for(history, venue).reset().saved)
     print(f"Reset {venue}. All outfits for this location are available.")
 
 
-def reset_all_locations(history: WornHistory, path: Path) -> None:
-    history.venues.clear()
-    save_state(path, history)
+def reset_all_locations(history: WornHistory) -> None:
+    history.clear()
     print("Reset every location, including the All pool. All cycles start at 1.")
 
 
@@ -701,20 +598,19 @@ def main() -> int:
 
 def run() -> int:
     args = parse_args()
-    state_path = args.state_file.expanduser().resolve()
-    history = load_state(state_path)
+    history = open_history(args.state_file.expanduser().resolve())
     if args.status:
         show_status(history)
         return 0
     if args.reset_all:
-        reset_all_locations(history, state_path)
+        reset_all_locations(history)
         return 0
     if args.reset:
-        reset_venue(history, state_path, resolve_venue(args.reset))
+        reset_venue(history, resolve_venue(args.reset))
         return 0
     if args.venue:
         venue = resolve_venue(args.venue)
-        _ = suggest_outfit(history, state_path, venue)
+        _ = suggest_outfit(history, venue)
         return 0
     while True:
         venue = choose_venue()
@@ -729,11 +625,11 @@ def run() -> int:
                 "y",
                 "yes",
             }:
-                reset_venue(history, state_path, target)
+                reset_venue(history, target)
             continue
         if venue == "__reset_all__":
             if input("Clear worn history for every location? [y/N]: ").strip().lower() in {"y", "yes"}:
-                reset_all_locations(history, state_path)
+                reset_all_locations(history)
             continue
-        if suggest_outfit(history, state_path, venue):
+        if suggest_outfit(history, venue):
             return 0
