@@ -79,8 +79,11 @@ def suggest_outfit(history: WornHistory, venue: Venue) -> bool:
                 rotation = draw.wear(outfit, latest=history.progress(venue.name))
                 history.record(venue.name, rotation.saved)
                 print(f"Marked {outfit} as worn.")
-                if rotation.status.remaining:
-                    print(f"{rotation.status.remaining} outfits remain in this cycle.")
+                remaining = rotation.status.remaining
+                if remaining == 1:
+                    print("1 outfit remains in this cycle.")
+                elif remaining:
+                    print(f"{remaining} outfits remain in this cycle.")
                 else:
                     print("Cycle complete. The next selection starts a fresh cycle.")
                 return True
@@ -90,25 +93,25 @@ def suggest_outfit(history: WornHistory, venue: Venue) -> bool:
                 return False
             print("Enter y, s or b.")
 
-    print("You've seen every unworn outfit for this draw. Select this location again to include skipped outfits.")
+    print("You've seen every unworn outfit for this draw. Select this venue again to include skipped outfits.")
     return False
 
 
 def reset_venue(history: WornHistory, venue: Venue) -> None:
     history.record(venue.name, rotation_for(history, venue).reset().saved)
-    print(f"Reset {venue.name}. All outfits for this location are available.")
+    print(f"Reset {venue.name}. All outfits for this venue are available.")
 
 
-def reset_all_locations(history: WornHistory) -> None:
+def reset_all_venues(history: WornHistory) -> None:
     history.clear()
-    print("Reset every location, including the All pool. All cycles start at 1.")
+    print("Reset every venue, including All. All cycles start at 1.")
 
 
 def open_menu(history: WornHistory) -> None:
     """Let the user choose what to do. To add a menu item, add it to the list here."""
 
     def choose_reset() -> None:
-        Menu("Reset a location", prompt="Location to reset", venues=VENUES, on_venue=offer_reset, leave="b. Back").run()
+        Menu("Reset a venue", prompt="Venue to reset", venues=VENUES, on_venue=offer_reset, leave="b. Back").run()
 
     def offer_reset(venue: Venue) -> bool:
         if confirm(f"Clear worn history for {venue.name}?"):
@@ -116,8 +119,8 @@ def open_menu(history: WornHistory) -> None:
         return True  # Go back to the main menu either way.
 
     def offer_reset_all() -> None:
-        if confirm("Clear worn history for every location?"):
-            reset_all_locations(history)
+        if confirm("Clear worn history for every venue?"):
+            reset_all_venues(history)
 
     Menu(
         "Outfit Rotation",
@@ -126,8 +129,8 @@ def open_menu(history: WornHistory) -> None:
         on_venue=lambda venue: suggest_outfit(history, venue),
         items=[
             Item("s", "Show status", lambda: show_status(history), word="status"),
-            Item("r", "Reset one location", choose_reset),
-            Item("a", "Reset all locations", offer_reset_all),
+            Item("r", "Reset one venue", choose_reset),
+            Item("a", "Reset all venues", offer_reset_all),
         ],
         leave="q. Quit",
     ).run()
@@ -139,7 +142,7 @@ def parse_args() -> CliArgs:
     _ = actions.add_argument("--venue", help="Select a venue without showing the menu")
     _ = actions.add_argument("--status", action="store_true", help="Show all cycle progress")
     _ = actions.add_argument("--reset", metavar="VENUE", help="Clear worn history for one venue")
-    _ = actions.add_argument("--reset-all", action="store_true", help="Start all locations fresh")
+    _ = actions.add_argument("--reset-all", action="store_true", help="Start all venues fresh")
     _ = parser.add_argument(
         "--state-file",
         type=Path,
@@ -183,7 +186,7 @@ def run() -> int:
         show_status(history)
         return 0
     if args.reset_all:
-        reset_all_locations(history)
+        reset_all_venues(history)
         return 0
     if args.reset is not None:
         reset_venue(history, resolve_venue(args.reset))

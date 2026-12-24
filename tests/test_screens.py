@@ -18,14 +18,14 @@ Outfit Rotation
  8. Christmas Party
  9. All
  s. Show status
- r. Reset one location
- a. Reset all locations
+ r. Reset one venue
+ a. Reset all venues
  q. Quit
 """
 
 RESET_MENU = """
-Reset a location
-================
+Reset a venue
+=============
  1. Sin Club
  2. Rock
  3. Blues
@@ -39,7 +39,7 @@ Reset a location
 """
 
 CHOOSE = "\nSelect a venue: "
-CHOOSE_RESET = "\nLocation to reset: "
+CHOOSE_RESET = "\nVenue to reset: "
 CONFIRM = "[Y] Mark worn / [S] Skip / [B] Back: "
 
 
@@ -78,13 +78,19 @@ def test_wearing_the_last_outfits(app: App, last_two: list[str]) -> None:
     assert first.output == (
         f"\nBeach\n-----\nCycle 1: {total - 2}/{total} worn, 2 available.\n"
         f"\nWear: {first.suggestions[0]}\n{CONFIRM}Enter y, s or b.\n{CONFIRM}"
-        f"Marked {first.suggestions[0]} as worn.\n1 outfits remain in this cycle.\n"
+        f"Marked {first.suggestions[0]} as worn.\n1 outfit remains in this cycle.\n"
     )
     assert second.output == (
         f"\nBeach\n-----\nCycle 1: {total - 1}/{total} worn, 1 available.\n"
         f"\nWear: {second.suggestions[0]}\n{CONFIRM}"
         f"Marked {second.suggestions[0]} as worn.\nCycle complete. The next selection starts a fresh cycle.\n"
     )
+
+
+def test_wearing_an_outfit_with_several_left(app: App) -> None:
+    result = app.run("--venue", "Beach", typed=["y"])
+
+    assert result.output.endswith(f"\n{len(outfits_for('Beach')) - 1} outfits remain in this cycle.\n")
 
 
 def test_skipping_everything(app: App, last_two: list[str]) -> None:
@@ -94,7 +100,7 @@ def test_skipping_everything(app: App, last_two: list[str]) -> None:
     assert result.output == (
         f"\nBeach\n-----\nCycle 1: {len(last_two) - 2}/{len(last_two)} worn, 2 available.\n"
         f"\nWear: {first}\n{CONFIRM}\nWear: {second}\n{CONFIRM}"
-        "You've seen every unworn outfit for this draw. Select this location again to include skipped outfits.\n"
+        "You've seen every unworn outfit for this draw. Select this venue again to include skipped outfits.\n"
     )
 
 
@@ -115,7 +121,7 @@ def test_resetting_one_venue(app: App) -> None:
     from_option = app.run("--reset", "Beach")
     from_menu = app.run(typed=["r", "Beach", "y", "q"])
 
-    done = "Reset Beach. All outfits for this location are available.\n"
+    done = "Reset Beach. All outfits for this venue are available.\n"
     assert from_option.output == done
     confirm = "Clear worn history for Beach? [y/N]: "
     assert from_menu.output == f"{MENU}{CHOOSE}{RESET_MENU}{CHOOSE_RESET}{confirm}{done}{MENU}{CHOOSE}"
@@ -125,9 +131,9 @@ def test_resetting_every_venue(app: App) -> None:
     from_option = app.run("--reset-all")
     from_menu = app.run(typed=["a", "y", "q"])
 
-    done = "Reset every location, including the All pool. All cycles start at 1.\n"
+    done = "Reset every venue, including All. All cycles start at 1.\n"
     assert from_option.output == done
-    confirm = "Clear worn history for every location? [y/N]: "
+    confirm = "Clear worn history for every venue? [y/N]: "
     assert from_menu.output == f"{MENU}{CHOOSE}{confirm}{done}{MENU}{CHOOSE}"
 
 
@@ -238,7 +244,7 @@ def test_help(app: App, monkeypatch: pytest.MonkeyPatch) -> None:
         "--venue VENUE Select a venue without showing the menu",
         "--status Show all cycle progress",
         "--reset VENUE Clear worn history for one venue",
-        "--reset-all Start all locations fresh",
+        "--reset-all Start all venues fresh",
         "--state-file STATE_FILE Override the state JSON location",
     ):
         assert option in words
