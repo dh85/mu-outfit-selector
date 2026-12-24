@@ -17,11 +17,12 @@ def test_venue_ignores_capitals(app: App, name: str) -> None:
 
 
 @pytest.mark.parametrize("option", ["--venue", "--reset"])
-def test_unknown_venue_is_an_error_that_lists_the_valid_ones(app: App, option: str) -> None:
-    result = app.run(option, "Nowhere")
+@pytest.mark.parametrize("name", ["Nowhere", ""], ids=["unlisted", "empty"])
+def test_unknown_venue_is_an_error_that_lists_the_valid_ones(app: App, option: str, name: str) -> None:
+    result = app.run(option, name)
 
     assert result.exit_status == 1
-    assert "'Nowhere'" in result.errors
+    assert f"'{name}'" in result.errors
     assert all(venue in result.errors for venue in app.run("--status").progress)
     assert not app.state_file.exists()
 
