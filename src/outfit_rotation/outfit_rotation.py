@@ -576,21 +576,14 @@ def eligible_pool(venue: str) -> set[str]:
 
 
 def venue_state(state: RotationState, venue: str) -> VenueProgress:
-    """Create or repair one venue's state after outfit-list changes."""
+    """Return one venue's state, repaired after outfit-list changes, without changing what is saved."""
     pool = VENUE_POOLS[venue]
-    current = state.venues.setdefault(venue, VenueProgress(remaining=new_cycle(outfits=pool)))
-    current.cycle = max(1, current.cycle)
-    worn = [name for name in current.worn if name in pool]
-    worn = list(dict.fromkeys(worn))
-    remaining = [name for name in current.remaining if name in pool and name not in worn]
-    remaining = list(dict.fromkeys(remaining))
+    saved = state.venues.get(venue, VenueProgress())
+    worn = [name for name in dict.fromkeys(saved.worn) if name in pool]
+    remaining = [name for name in dict.fromkeys(saved.remaining) if name in pool and name not in worn]
     # Newly added outfits join the current cycle rather than waiting for reset.
-    known = set(worn) | set(remaining)
-    additions = sorted(pool - known, key=str.casefold)
-    remaining.extend(additions)
-    current.worn = worn
-    current.remaining = remaining
-    return current
+    additions = new_cycle(pool.difference(worn, remaining))
+    return replace(saved, worn=worn, remaining=remaining + additions)
 
 
 def start_next_cycle(current: VenueProgress, pool: set[str]) -> None:

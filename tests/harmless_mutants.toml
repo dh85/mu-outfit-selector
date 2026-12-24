@@ -49,6 +49,4 @@ reason = "Every outfit name today sorts the same way with or without ignoring ca
 changes = [
     ['return sorted(outfits, key=str.casefold)', 'return sorted(outfits, key=None)'],
     ['return sorted(outfits, key=str.casefold)', 'return sorted(outfits, )'],
-    ['additions = sorted(pool - known, key=str.casefold)', 'additions = sorted(pool - known, key=None)'],
-    ['additions = sorted(pool - known, key=str.casefold)', 'additions = sorted(pool - known, )'],
 ]
