@@ -1,6 +1,9 @@
+import time
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from support import App
 
 
 @pytest.fixture(autouse=True)
@@ -12,3 +15,18 @@ def isolated_state(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     for variable in ("XDG_STATE_HOME", "LOCALAPPDATA", "HOME", "USERPROFILE"):
         monkeypatch.setenv(variable, str(tmp_path))
     return state_file
+
+
+@pytest.fixture
+def app(isolated_state: Path) -> App:
+    return App(isolated_state)
+
+
+@pytest.fixture
+def tokyo() -> Iterator[None]:
+    """Put the user nine hours ahead of UTC."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("TZ", "Asia/Tokyo")
+        time.tzset()
+        yield
+    time.tzset()
