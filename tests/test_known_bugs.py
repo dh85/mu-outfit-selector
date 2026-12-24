@@ -6,26 +6,7 @@ Each test fails today, and starts to fail the suite once its bug is fixed. Remov
 import io
 
 import pytest
-from support import App, outfits_for, progress
-
-
-@pytest.mark.xfail(raises=AssertionError, strict=True, reason="#6")
-@pytest.mark.parametrize("reset", [["--reset", "Beach"], ["--reset-all"]])
-def test_reset_is_not_ignored_when_combined_with_status(app: App, reset: list[str]) -> None:
-    outfits = outfits_for("Beach")
-    app.save(Beach=progress(worn=outfits[:1], remaining=outfits[1:]))
-
-    result = app.run("--status", *reset)
-
-    was_reset = app.run("--status").progress["Beach"].worn == 0
-    assert was_reset or result.exit_status != 0
-
-
-@pytest.mark.xfail(raises=AssertionError, strict=True, reason="#6")
-def test_venue_is_not_ignored_when_combined_with_reset(app: App) -> None:
-    result = app.run("--venue", "Rock", "--reset", "Beach", typed=["b"])
-
-    assert result.suggestions or result.exit_status != 0
+from support import App
 
 
 class Interrupted(io.StringIO):

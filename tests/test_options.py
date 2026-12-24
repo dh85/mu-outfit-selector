@@ -1,5 +1,6 @@
 """Command-line options, and where the state file is kept."""
 
+import itertools
 import subprocess
 import sys
 from pathlib import Path
@@ -79,13 +80,31 @@ def test_reset_all_clears_every_venue(app: App) -> None:
     assert app.saved == {"schema_version": 1, "venues": {}}
 
 
-@pytest.mark.parametrize("options", [["--reset", "Beach", "--reset-all"], ["--unknown"], ["--venue"]])
+@pytest.mark.parametrize("options", [["--unknown"], ["--venue"]])
 def test_invalid_options_are_rejected(app: App, options: list[str]) -> None:
     result = app.run(*options)
 
     assert result.exit_status == 2
     assert result.errors.startswith("usage: outfit-rotation")
     assert not app.state_file.exists()
+
+
+ACTIONS = [["--status"], ["--venue", "Rock"], ["--reset", "Beach"], ["--reset-all"]]
+
+
+@pytest.mark.parametrize(("first", "second"), list(itertools.permutations(ACTIONS, 2)))
+def test_only_one_action_is_allowed_at_a_time(app: App, first: list[str], second: list[str]) -> None:
+    outfits = outfits_for("Beach")
+    app.save(Beach=progress(worn=outfits[:1], remaining=outfits[1:]))
+    before = app.saved
+
+    result = app.run(*first, *second)
+
+    assert result.exit_status == 2
+    assert first[0] in result.errors
+    assert second[0] in result.errors
+    assert result.output == ""
+    assert app.saved == before
 
 
 class TestStateFileLocation:
