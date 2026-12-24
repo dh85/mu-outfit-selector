@@ -9,17 +9,6 @@ import pytest
 from support import App, outfits_for, progress
 
 
-@pytest.mark.xfail(raises=AssertionError, strict=True, reason="#5")
-def test_new_cycle_does_not_start_with_the_last_worn_outfit(app: App) -> None:
-    outfits = outfits_for("Beach")
-    app.save(Beach=progress(worn=outfits, remaining=[], last_worn=outfits[0]))
-
-    # The chance of 300 draws from 12 outfits missing the bug is about 1 in 10^11.
-    first_suggestions = {app.run("--venue", "Beach", typed=["b"]).suggestions[0] for _ in range(300)}
-
-    assert outfits[0] not in first_suggestions
-
-
 @pytest.mark.xfail(raises=AssertionError, strict=True, reason="#6")
 @pytest.mark.parametrize("reset", [["--reset", "Beach"], ["--reset-all"]])
 def test_reset_is_not_ignored_when_combined_with_status(app: App, reset: list[str]) -> None:

@@ -98,6 +98,17 @@ def test_wearing_after_a_finished_cycle_starts_the_next_one(app: App) -> None:
     )
 
 
+def test_new_cycle_offers_the_last_worn_outfit_after_all_the_others(app: App) -> None:
+    outfits = outfits_for("Beach")
+    app.save(Beach=progress(worn=outfits, remaining=[], last_worn=outfits[3]))
+
+    # By chance alone, all 20 draws would end this way about once in 10^21 tries.
+    for _ in range(20):
+        suggestions = app.run("--venue", "Beach", typed=["s"] * len(outfits)).suggestions
+        assert suggestions[-1] == outfits[3]
+        assert sorted(suggestions) == sorted(outfits)
+
+
 def test_going_back_does_not_start_the_next_cycle(app: App) -> None:
     outfits = outfits_for("Beach")
     app.save(Beach=progress(cycle=3, worn=outfits, remaining=[]))

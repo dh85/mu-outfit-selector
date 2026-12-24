@@ -664,6 +664,8 @@ def recommend_tracked(state: RotationState, path: Path, venue: str) -> bool:
 
     suggestions = [name for name in current.remaining if name in pool]
     random.SystemRandom().shuffle(suggestions)
+    # Suggestions are taken from the end, so this offers the outfit worn last after all the others.
+    suggestions.sort(key=lambda name: name != current.last_worn)
     print(
         f"Cycle {current.cycle}: {len(pool.intersection(current.worn))}/{len(pool)} worn, {len(suggestions)} available."
     )

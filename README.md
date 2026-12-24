@@ -58,6 +58,7 @@ Put quotes around venue names that contain spaces. The two reset options act str
 ## How the rotation works
 
 - Each venue has its own cycle. An outfit you mark worn won't be suggested there again until you've worn the rest.
+- When a new cycle starts, the outfit you wore last is suggested only after all the others.
 - Venues don't share history. If an outfit belongs to two venues, wearing it for one leaves it unworn for the other.
 - **All** contains every outfit and works like any other venue, with its own cycle.
 - Seasonal outfits are only suggested in December, except at Christmas Party, where they're always available.
