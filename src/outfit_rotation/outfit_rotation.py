@@ -12,10 +12,10 @@ from __future__ import annotations
 import argparse
 import sys
 from datetime import date
-from enum import Enum, auto
 from pathlib import Path
 
 from outfit_rotation.history import CannotReadError, CannotSaveError, NewerVersionError, WornHistory, default_state_path
+from outfit_rotation.menu import Item, Menu, confirm
 from outfit_rotation.rotation import Rotation
 from outfit_rotation.venues import VENUES, Venue
 
@@ -49,48 +49,6 @@ def open_history(path: Path) -> WornHistory:
 
 def rotation_for(history: WornHistory, venue: Venue) -> Rotation:
     return venue.rotation(history.progress(venue.name), on=date.today())
-
-
-class MenuAction(Enum):
-    """Something the menu offers besides choosing a venue."""
-
-    STATUS = auto()
-    RESET_ONE = auto()
-    RESET_ALL = auto()
-
-
-def choose_venue(*, for_reset: bool = False) -> Venue | MenuAction | None:
-    venues = list(VENUES)
-    title = "Reset a location" if for_reset else "Outfit Rotation"
-    print(f"\n{title}")
-    print("=" * len(title))
-    for number, venue in enumerate(venues, start=1):
-        print(f"{number:>2}. {venue.name}")
-    if for_reset:
-        print(" b. Back")
-    else:
-        print(" s. Show status")
-        print(" r. Reset one location")
-        print(" a. Reset all locations")
-        print(" q. Quit")
-
-    prompt = "Location to reset: " if for_reset else "Select a venue: "
-    while True:
-        answer = input(f"\n{prompt}").strip().lower()
-        if answer in {"q", "quit", "exit", "b", "back"}:
-            return None
-        if not for_reset:
-            if answer in {"s", "status"}:
-                return MenuAction.STATUS
-            if answer == "r":
-                return MenuAction.RESET_ONE
-            if answer == "a":
-                return MenuAction.RESET_ALL
-        if answer.isascii() and answer.isdigit() and 1 <= int(answer) <= len(venues):
-            return venues[int(answer) - 1]
-        if named := VENUES.find(answer):
-            return named
-        print("Enter a listed number, venue name or menu letter.")
 
 
 def resolve_venue(value: str) -> Venue:
@@ -154,6 +112,35 @@ def reset_all_locations(history: WornHistory) -> None:
     print("Reset every location, including the All pool. All cycles start at 1.")
 
 
+def open_menu(history: WornHistory) -> None:
+    """Let the user choose what to do. To add a menu item, add it to the list here."""
+
+    def choose_reset() -> None:
+        Menu("Reset a location", prompt="Location to reset", venues=VENUES, on_venue=offer_reset, leave="b. Back").run()
+
+    def offer_reset(venue: Venue) -> bool:
+        if confirm(f"Clear worn history for {venue.name}?"):
+            reset_venue(history, venue)
+        return True  # Go back to the main menu either way.
+
+    def offer_reset_all() -> None:
+        if confirm("Clear worn history for every location?"):
+            reset_all_locations(history)
+
+    Menu(
+        "Outfit Rotation",
+        prompt="Select a venue",
+        venues=VENUES,
+        on_venue=lambda venue: suggest_outfit(history, venue),
+        items=[
+            Item("s", "Show status", lambda: show_status(history), word="status"),
+            Item("r", "Reset one location", choose_reset),
+            Item("a", "Reset all locations", offer_reset_all),
+        ],
+        leave="q. Quit",
+    ).run()
+
+
 def parse_args() -> CliArgs:
     parser = argparse.ArgumentParser(description=__doc__)
     actions = parser.add_mutually_exclusive_group()
@@ -213,23 +200,5 @@ def run() -> int:
         venue = resolve_venue(args.venue)
         _ = suggest_outfit(history, venue)
         return 0
-    while True:
-        venue = choose_venue()
-        if venue is None:
-            return 0
-        if venue is MenuAction.STATUS:
-            show_status(history)
-            continue
-        if venue is MenuAction.RESET_ONE:
-            target = choose_venue(for_reset=True)
-            if isinstance(target, Venue):
-                answer = input(f"Clear worn history for {target.name}? [y/N]: ")
-                if answer.strip().lower() in {"y", "yes"}:
-                    reset_venue(history, target)
-            continue
-        if venue is MenuAction.RESET_ALL:
-            if input("Clear worn history for every location? [y/N]: ").strip().lower() in {"y", "yes"}:
-                reset_all_locations(history)
-            continue
-        if suggest_outfit(history, venue):
-            return 0
+    open_menu(history)
+    return 0
