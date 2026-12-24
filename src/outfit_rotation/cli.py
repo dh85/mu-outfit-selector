@@ -29,14 +29,6 @@ class CliArgs(argparse.Namespace):
     reset_all: bool
     state_file: Path
 
-    def __init__(self) -> None:
-        super().__init__()
-        self.venue = None
-        self.status = False
-        self.reset = None
-        self.reset_all = False
-        self.state_file = default_state_path()
-
 
 def open_history(path: Path) -> WornHistory:
     """Read the state file, telling the user if it had to be replaced."""

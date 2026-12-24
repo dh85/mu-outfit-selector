@@ -153,22 +153,16 @@ def _write(path: Path, venues: dict[str, VenueProgress]) -> None:
 
 
 def _decode_schema_version(data: dict[str, object]) -> int:
-    version = data.get("schema_version", SCHEMA_VERSION)
-    if isinstance(version, bool) or not isinstance(version, int):
-        raise TypeError("schema_version must be an integer")
-    return version
+    return _integer(data.get("schema_version", SCHEMA_VERSION), "schema_version")
 
 
 def _decode_progress(value: object, venue: str) -> VenueProgress:
     data = _object_dict(value, f"state for {venue}")
-    cycle_value = data.get("cycle", 1)
-    if isinstance(cycle_value, bool) or not isinstance(cycle_value, int):
-        raise TypeError(f"cycle for {venue} must be an integer")
     last_worn_value = data.get("last_worn")
     if last_worn_value is not None and not isinstance(last_worn_value, str):
         raise TypeError(f"last_worn for {venue} must be a string or null")
     return VenueProgress(
-        cycle=max(1, cycle_value),
+        cycle=max(1, _integer(data.get("cycle", 1), f"cycle for {venue}")),
         remaining=_strings(data.get("remaining", []), f"remaining for {venue}"),
         worn=_strings(data.get("worn", []), f"worn for {venue}"),
         last_worn=last_worn_value,
@@ -180,6 +174,12 @@ def _object_dict(value: object, label: str) -> dict[str, object]:
         raise TypeError(f"{label} must be an object")
     # JSON object keys are always strings.
     return cast(dict[str, object], value)
+
+
+def _integer(value: object, label: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise TypeError(f"{label} must be an integer")
+    return value
 
 
 def _strings(value: object, label: str) -> tuple[str, ...]:
