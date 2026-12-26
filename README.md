@@ -4,7 +4,7 @@ A command-line app that picks a random outfit for a venue, without repeating one
 
 ## Setup
 
-You need [uv](https://docs.astral.sh/uv/). If you use [mise](https://mise.jdx.dev/), this installs the right versions of uv and Python, along with Claude Code and the GitHub CLI:
+You need [uv](https://docs.astral.sh/uv/). If you use [mise](https://mise.jdx.dev/), this installs the right versions of uv and Python, along with the GitHub CLI:
 
 ```sh
 mise install
